@@ -1,0 +1,1000 @@
+      }
+      return rows.sort((a, b) => (distance ? b.score - a.score : a.score - b.score) || a.who.localeCompare(b.who));
+    }
+    return { get name() {
+      return name;
+    }, get persistent() {
+      return persistent;
+    }, clean, valid, choose, country, best, improve, results };
+  })();
+  var onlineBoard = (() => {
+    const sprintTickLimit = 144e3, sprintByteLimit = 135e4;
+    const sprintAxes = ["steer", "throttle", "brake", "handbrake"];
+    function allowedAxis(i, value, digital) {
+      if (!Number.isFinite(value) || value > 1) return false;
+      return i === 0 ? value >= -1 && (!digital || Number.isInteger(value)) : value >= 0;
+    }
+    function createSprintTape() {
+      let bytes = new Uint8Array(1024), view = new DataView(bytes.buffer);
+      bytes[0] = 1;
+      let end = 1, last = 0, repeats = 0, count = 0, invalid = false;
+      const previous = [0, 0, 0, 0];
+      function step(input) {
+        if (invalid) return;
+        if (count >= sprintTickLimit) {
+          invalid = true;
+          return;
+        }
+        const flags = (input.digital ? 1 : 0) | (input.assist === false ? 0 : 2);
+        let tags = 0, size = 4;
+        for (let i = 0; i < 4; i++) {
+          const v = input[sprintAxes[i]];
+          if (!allowedAxis(i, v, flags & 1)) {
+            invalid = true;
+            return;
+          }
+          if (Object.is(v, previous[i])) continue;
+          const code = Object.is(v, 0) ? 1 : v === 1 ? 2 : 3;
+          tags |= code << 2 * i;
+          if (code === 3) size += 8;
+          previous[i] = v;
+        }
+        count++;
+        if (last && tags === 0 && bytes[last + 2] === flags && repeats < 65535) {
+          view.setUint16(last, ++repeats, true);
+          return;
+        }
+        if (end + size > sprintByteLimit) {
+          invalid = true;
+          return;
+        }
+        if (end + size > bytes.length) {
+          const next = new Uint8Array(Math.min(sprintByteLimit, bytes.length * 2));
+          next.set(bytes);
+          bytes = next;
+          view = new DataView(bytes.buffer);
+        }
+        last = end;
+        repeats = 1;
+        view.setUint16(end, 1, true);
+        bytes[end + 2] = flags;
+        bytes[end + 3] = tags;
+        end += 4;
+        for (let i = 0; i < 4; i++) if ((tags >> 2 * i & 3) === 3) {
+          view.setFloat64(end, previous[i], true);
+          end += 8;
+        }
+      }
+      function encode() {
+        if (invalid || !count) return null;
+        let binary = "";
+        for (let at = 0; at < end; at += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(at, Math.min(end, at + 8192)));
+        }
+        return btoa(binary);
+      }
+      return { step, encode, get count() {
+        return count;
+      } };
+    }
+    const api = "https://minus34-records.minus34-rally.workers.dev";
+    const enabled = /^https:\/\/[a-z0-9.-]+$/.test(api) && location.protocol === "https:";
+    const prefix = "minus34.ranks.v1.";
+    const memory = /* @__PURE__ */ new Map(), saving = /* @__PURE__ */ new Map(), failed = /* @__PURE__ */ new Set();
+    function read(field, name = driverBook.name) {
+      const key = prefix + field + "." + name;
+      try {
+        return localStorage.getItem(key) ?? memory.get(key) ?? null;
+      } catch {
+        return memory.get(key) ?? null;
+      }
+    }
+    function write(field, name, value) {
+      const key = prefix + field + "." + name;
+      memory.set(key, value);
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+      }
+    }
+    function consent(name = driverBook.name) {
+      return name ? read("share", name) : null;
+    }
+    function choose(name, publish) {
+      if (enabled && name) write("share", name, publish ? "yes" : "no");
+    }
+    function identity(name) {
+      let token = read("key", name);
+      if (!/^[a-f0-9]{64}$/.test(token || "")) {
+        token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) => v.toString(16).padStart(2, "0")).join("");
+        write("key", name, token);
+      }
+      return token;
+    }
+    async function request(path, data) {
+      if (!enabled) throw Error("disabled");
+      const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), data?.replay ? 35e3 : 8500);
+      const keepalive = !data?.replay || data.replay.length <= 60 * 1024;
+      try {
+        const response = await fetch(api + "/v1/" + path, {
+          method: data ? "POST" : "GET",
+          credentials: "omit",
+          signal: controller.signal,
+          cache: "no-store",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          ...data ? { body: JSON.stringify(data), headers: { "Content-Type": "application/json" }, keepalive } : {}
+        });
+        if (!response.ok) throw Object.assign(Error("records"), { status: response.status });
+        return await response.json();
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    function start(mode) {
+      const name = driverBook.name;
+      if (!enabled || !name || consent() !== "yes") return null;
+      const country = driverBook.country(name), token = identity(name), key = mode + ":" + name;
+      const splits = [], tape = mode === "sprint" ? createSprintTape() : null;
+      let sent = 0, ended = false, lastBucket = 0;
+      const started = request("start", { token, mode }).then(({ runId, playerId }) => {
+        if (!runId || !playerId) throw Error("start");
+        write("id", name, playerId);
+        return runId;
+      }).catch(() => null);
+      let delivery = Promise.resolve();
+      function send(meters, timeMs, finished) {
+        if (ended || meters <= sent || timeMs < 1) return;
+        sent = meters;
+        ended = finished;
+        const payload = { token, name, country, meters, timeMs, finished, splits: [...splits] };
+        const report = async () => {
+          const runId = await started;
+          if (!runId) throw Error("offline");
+          if (consent(name) !== "yes") return;
+          if (tape) {
+            payload.replay = tape.encode();
+            if (!payload.replay) throw Error("local_only");
+          }
+          const result = await request("score", { ...payload, runId });
+          if (!result.accepted) throw Error("unconfirmed");
+        };
+        delivery = delivery.then(report).then(() => failed.delete(key), () => {
+          failed.add(key);
+          if (sent === meters && !finished) sent = 0;
+        }).finally(() => {
+          if (saving.get(key) === deliveryForThisReport) saving.delete(key);
+        });
+        const deliveryForThisReport = delivery;
+        saving.set(key, delivery);
+        return delivery;
+      }
+      return {
+        progress(meters, seconds, force = false) {
+          if (mode !== "rally" || meters < 1) return;
+          const bucket = Math.floor(meters / 1e3);
+          if (!force && bucket <= lastBucket) return;
+          lastBucket = bucket;
+          return send(Math.floor(meters), Math.round(seconds * 1e3), false);
+        },
+        checkpoint(meters, seconds, input) {
+          if (tape && !ended) tape.step(input);
+          if (mode === "sprint" && splits.length < 4 && meters >= (splits.length + 1) * 500) splits.push(Math.round(seconds * 1e3));
+        },
+        finish(seconds) {
+          if (mode !== "sprint" || ended || splits.length !== 4) return;
+          const ms = Math.round(seconds * 1e3);
+          splits.push(ms);
+          return send(2500, ms, true);
+        }
+      };
+    }
+    async function list(mode, offset, near = false) {
+      const key = mode + ":" + driverBook.name;
+      if (saving.has(key)) await saving.get(key);
+      const player = consent() === "yes" && read("id");
+      const extra = player ? "&player=" + encodeURIComponent(player) + (near ? "&near=1" : "") : "";
+      const result = await request("board?mode=" + mode + "&offset=" + offset + "&limit=100" + extra);
+      if (!Array.isArray(result.rows) || !Number.isSafeInteger(result.total)) throw Error("board");
+      return result;
+    }
+    return {
+      enabled,
+      choose,
+      consent,
+      start,
+      list,
+      get id() {
+        return driverBook.name ? read("id") : null;
+      },
+      failed: (mode) => failed.has(mode + ":" + driverBook.name)
+    };
+  })();
+  var initialDOM = Array.from(document.body.children).filter((el) => el.localName !== "script").map((el) => el.cloneNode(true));
+  function mountDrive(launch = null) {
+    const phoneLayout = document.documentElement.classList.contains("handheld");
+    const graphicsVariant = new URLSearchParams(location.search).get("detail");
+    const lightPhone = phoneLayout && graphicsVariant !== "full";
+    const balancedRoad = graphicsVariant !== "full";
+    const originalDetail = Object.freeze({ road: false, fog: false, mirror: false, crop: false, trees: false, compactShadows: false, mobileDrive: false });
+    let detail = { road: balancedRoad, fog: balancedRoad, mirror: lightPhone, crop: phoneLayout, trees: lightPhone, compactShadows: lightPhone, mobileDrive: lightPhone, rearGrid: lightPhone, weakShadow: lightPhone };
+    const WORLD_SHADOWS = `
+uniform highp sampler2DShadow winterDepth;
+uniform mat4 beamClip;
+uniform float beamSpan;
+uniform mat4 lampClips[6];
+uniform vec4 lampTiles[6];
+uniform vec2 shadowStep;
+uniform float shadowOn;
+float winterPCF(vec4 pos,vec4 rect,float strength) {
+  if(pos.w<=0.0) return 1.;
+  vec3 ndc=pos.xyz/pos.w;
+  float edge=max(abs(ndc.x),abs(ndc.y));
+  if(edge>=.999 || abs(ndc.z)>=1.) return 1.;
+  vec2 texel=shadowStep;
+  vec2 uv=rect.xy+(ndc.xy*.5+.5)*rect.zw;
+  uv=clamp(uv,rect.xy+2.*texel,rect.xy+rect.zw-2.*texel);
+  float z=ndc.z*.5+.5-.000009-.00068/pos.w;
+  // Four rotated bilinear comparison taps. Do not mix across atlas boundaries.
+  float vis=texture(winterDepth,vec3(uv+vec2(-.76,-.28)*texel,z));
+  vis+=texture(winterDepth,vec3(uv+vec2(.28,-.76)*texel,z));
+  vis+=texture(winterDepth,vec3(uv+vec2(.76,.28)*texel,z));
+  vis+=texture(winterDepth,vec3(uv+vec2(-.28,.76)*texel,z));
+  return 1.-strength*(1.-vis*.25)*(1.-smoothstep(.83,1.,edge));
+}
+float headShadow(vec3 p,vec3 n) {
+  if(shadowOn<.5) return 1.;
+  vec4 q=beamClip*vec4(p,1.);
+  if(q.w<.4 || q.w>=60.)return 1.;
+  q+=beamClip*vec4(n*(.006+.0025*q.w),0.);
+  return winterPCF(q,vec4(0.,0.,beamSpan,beamSpan),.89*(1.-smoothstep(42.,60.,q.w)));
+}
+float lampShadow(int i,vec3 p,vec3 n) {
+  if(shadowOn<.5)return 1.;
+  vec4 q=lampClips[i]*vec4(p+(.055*n),1.);
+  return winterPCF(q,lampTiles[i],.86);
+}`;
+    function addShadowUniforms(THREE, u2) {
+      u2.winterDepth = { value: null };
+      u2.beamClip = { value: new THREE.Matrix4() };
+      u2.beamSpan = { value: 0.5 };
+      u2.lampClips = { value: Array.from({ length: 6 }, () => new THREE.Matrix4()) };
+      u2.lampTiles = { value: Array.from({ length: 6 }, () => new THREE.Vector4()) };
+      u2.shadowStep = { value: new THREE.Vector2() };
+      u2.shadowOn = { value: 0 };
+      return u2;
+    }
+    function setupWorldShadows(THREE, renderer2, world2, lightUniforms2) {
+      const T2 = THREE, U = lightUniforms2, N = 640, W = N * 4, H = N * 2;
+      const depth = new T2.DepthTexture(W, H, T2.UnsignedIntType);
+      depth.minFilter = depth.magFilter = T2.LinearFilter;
+      depth.compareFunction = T2.LessEqualCompare;
+      const atlas = new T2.WebGLRenderTarget(W, H, {
+        depthTexture: depth,
+        depthBuffer: true,
+        stencilBuffer: false,
+        type: T2.UnsignedByteType,
+        format: T2.RedFormat,
+        minFilter: T2.NearestFilter,
+        magFilter: T2.NearestFilter
+      });
+      atlas.texture.name = "Shadow atlas auxiliary channel";
+      atlas.scissorTest = true;
+      U.winterDepth.value = depth;
+      U.shadowStep.value.set(1 / W, 1 / H);
+      const scene = new T2.Scene(), cache = /* @__PURE__ */ new Map(), terrain = [], chunks = [], moving = [];
+      function depthMaterial(tex) {
+        if (cache.has(tex)) return cache.get(tex);
+        const m = new T2.ShaderMaterial({
+          uniforms: tex ? { leafMap: { value: tex } } : {},
+          colorWrite: false,
+          depthWrite: true,
+          side: T2.DoubleSide,
+          vertexShader: `
+        ${tex ? "varying vec2 vUV;" : ""}
+        void main(){
+          ${tex ? "vUV=uv;" : ""}
+          vec4 p=vec4(position,1.);
+          #ifdef USE_INSTANCING
+            p=instanceMatrix*p;
+          #endif
+          gl_Position=projectionMatrix*modelViewMatrix*p;
+        }`,
+          fragmentShader: `
+        ${tex ? "varying vec2 vUV; uniform sampler2D leafMap;" : ""}
+        void main(){
+          ${tex ? "if(texture2D(leafMap,vUV).a<.39) discard;" : ""}
+          gl_FragColor=vec4(1.);
+        }`
+        });
+        cache.set(tex, m);
+        return m;
+      }
+      const fixturesByRoot = new Map(poleFixtures.map((f) => [f.root, f]));
+      world2.updateMatrixWorld(true);
+      world2.traverse((o) => {
+        if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return;
+        const forest = o.material.uniforms?.forestAlbedo?.value;
+        const road = !!o.geometry.attributes.roadData;
+        const fixture = fixturesByRoot.get(o.parent);
+        const post = o.userData.delineators || o.geometry.type === "CylinderGeometry" && (fixture || o.geometry.parameters?.height > 3);
+        if (!forest && !road && !post) return;
+        const material = depthMaterial(forest && o.material.side === T2.DoubleSide ? forest : null);
+        let g = o.geometry, copy;
+        if (road) {
+          const positions = g.attributes.position;
+          let colsN = 1;
+          while (colsN < positions.count && Math.abs(positions.getZ(colsN) - positions.getZ(0)) < 0.01) colsN++;
+          const rowsN = Math.floor(positions.count / colsN);
+          if (rowsN < 4) return;
+          const idx = [];
+          for (let j = 0; j < rowsN - 3; j += 3) {
+            for (let i = 0; i < colsN - 1; ) {
+              let k = Math.min(i + (Math.abs(i - (colsN - 1) * 0.5) < 28 ? 5 : 1), colsN - 1);
+              const a = j * colsN + i, b = a + 3 * colsN, c = j * colsN + k;
+              idx.push(a, c, b, b, c, c + 3 * colsN);
+              i = k;
+            }
+          }
+          g = new T2.BufferGeometry();
+          g.setAttribute("position", o.geometry.attributes.position);
+          g.setIndex(idx);
+          const stride = idx.length / Math.floor((rowsN - 1) / 3);
+          terrain.push({ g, stride, start: -g.attributes.position.getZ(0), scale: 1 / (g.attributes.position.getZ(0) - g.attributes.position.getZ(colsN * 3)) });
+        }
+        if (o.isInstancedMesh) {
+          copy = new T2.InstancedMesh(g, material, 0);
+          copy.instanceMatrix = o.instanceMatrix;
+          copy.count = o.count;
+          if (forest) {
+            const start = Number(o.parent.name.split(" ").pop());
+            if (Number.isFinite(start)) chunks.push([copy, start, o]);
+          }
+        } else copy = new T2.Mesh(g, material);
+        if (post) moving.push([copy, o, fixture]);
+        if (endless && forest) copy.boundingSphere = o.boundingSphere;
+        copy.matrixAutoUpdate = false;
+        copy.matrix.copy(o.matrixWorld);
+        copy.frustumCulled = !road;
+        scene.add(copy);
+      });
+      const lampCam = new T2.PerspectiveCamera(136, 1, 0.29, 23);
+      lampCam.up.set(0, 0, -1);
+      const beamCam = new T2.PerspectiveCamera(55, 2, 0.34, 65);
+      const target = new T2.Vector3(), beamMatrix = U.beamClip.value;
+      const slots = Array.from({ length: 6 }, (_, i) => {
+        const x = (i + 2) % 4, y = i < 2 ? 0 : 1;
+        return { key: null, x: x * N, y: y * N, matrix: new T2.Matrix4(), rect: new T2.Vector4(x / 4, y / 2, 0.25, 0.5) };
+      });
+      const terrainCorner = new T2.Vector3();
+      function renderTile(cam2, out, x, y, w2, h2, nearS, farS) {
+        for (const [mesh, initial, o] of chunks) {
+          const start = endless ? o.parent.userData.forestStart : initial;
+          if (endless) {
+            mesh.count = o.count;
+            mesh.boundingSphere = o.boundingSphere;
+          }
+          const alt = o.geometry.userData;
+          if (alt.beamDepth) {
+            const use = cam2 === beamCam && detail.mobileDrive;
+            mesh.geometry = use ? alt.beamDepth : o.geometry;
+          }
+          mesh.visible = mesh.count > 0 && start <= farS && start + 36 >= nearS;
+        }
+        cam2.updateMatrixWorld(true);
+        if (cam2 === beamCam && detail.mobileDrive) {
+          let lo = Infinity, hi = -Infinity;
+          for (let j = 0; j < 8; j++) {
+            const s = -terrainCorner.set(j & 1 ? 1 : -1, j & 2 ? 1 : -1, j & 4 ? 1 : -1).unproject(cam2).z;
+            lo = Math.min(lo, s);
+            hi = Math.max(hi, s);
+          }
+          nearS = Math.max(nearS, lo - 1);
+          farS = Math.min(farS, hi + 1);
+        }
+        for (const t of terrain) {
+          if (endless) {
+            t.start = -t.g.attributes.position.getZ(0);
+            t.scale = 7 / 3;
+          }
+          const from = Math.max(0, Math.floor((nearS - t.start) * t.scale) - 1);
+          const last = Math.ceil((farS - t.start) * t.scale) + 1;
+          t.g.setDrawRange(from * t.stride, Math.max(0, last - from) * t.stride);
+        }
+        out.multiplyMatrices(cam2.projectionMatrix, cam2.matrixWorldInverse);
+        atlas.viewport.set(x, y, w2, h2);
+        atlas.scissor.set(x, y, w2, h2);
+        renderer2.setRenderTarget(atlas);
+        renderer2.clear(false, true, false);
+        renderer2.render(scene, cam2);
+      }
+      const lampKeys = Array(6);
+      return function updateShadows2(state) {
+        const oldTarget = renderer2.getRenderTarget(), auto = renderer2.autoClear;
+        const oldXr = renderer2.xr.enabled;
+        renderer2.xr.enabled = false;
+        renderer2.autoClear = false;
+        const lamps = U.lamps.value;
+        try {
+          if (state.prime) {
+            renderer2.setRenderTarget(atlas);
+            renderer2.compile(scene, beamCam);
+          }
+          for (const [copy, source, fixture] of moving) {
+            copy.visible = source.visible && source.parent.visible && fixture?.active !== false;
+            if (!copy.visible) continue;
+            source.updateWorldMatrix(true, false);
+            copy.matrix.copy(source.matrixWorld);
+            copy.matrixWorldNeedsUpdate = true;
+            if (source.isInstancedMesh) {
+              copy.count = source.count;
+              copy.frustumCulled = false;
+            }
+          }
+          for (let i = 0; i < 6; i++) lampKeys[i] = lamps[i].z;
+          for (const slot of slots) {
+            if (slot.key !== null && poleImpacts.shadowDirty(-slot.key)) slot.key = null;
+          }
+          roadside.refreshShadows(slots);
+          for (let i = 0; i < 6; i++) {
+            const L = lamps[i], key = lampKeys[i];
+            if (L.w < 0) {
+              U.lampClips.value[i].identity();
+              U.lampTiles.value[i].set(0, 0, 0, 0);
+              continue;
+            }
+            if (endless && Math.abs(state.s + L.z) > 161) continue;
+            let slot = slots.find((t) => t.key === key);
+            if (!slot) {
+              slot = slots.find((t) => t.key === null || !lampKeys.includes(t.key));
+              lampCam.position.set(L.x, L.y, L.z);
+              lampCam.lookAt(L.x, L.y - 1, L.z);
+              renderTile(lampCam, slot.matrix, slot.x, slot.y, N, N, -L.z - 24, -L.z + 24);
+              slot.key = key;
+            }
+            U.lampClips.value[i].copy(slot.matrix);
+            U.lampTiles.value[i].copy(slot.rect);
+          }
+          beamCam.position.copy(U.car.value);
+          target.copy(beamCam.position).add(U.aim.value);
+          target.y += 0.045;
+          beamCam.lookAt(target);
+          const size = detail.compactShadows ? 480 : N;
+          U.beamSpan.value = size / H;
+          renderTile(beamCam, beamMatrix, 0, 0, size * 2, size, state.s - 73, state.s + 73);
+          U.shadowOn.value = 1;
+        } finally {
+          renderer2.setRenderTarget(oldTarget);
+          renderer2.autoClear = auto;
+          renderer2.xr.enabled = oldXr;
+        }
+      };
+    }
+    const { tr, langCode, unitText, localNumber } = northLocale;
+    function bindDrivingText() {
+      const bindings = [];
+      function bind(target, field) {
+        const original = target[field], key = original.trim(), plain = key.replace(/ · (?:Esc|V|F|M)$/, "");
+        if (!northLocale.has(plain)) return;
+        const at = original.indexOf(plain);
+        bindings.push(() => target[field] = original.slice(0, at) + tr(plain) + original.slice(at + plain.length));
+      }
+      for (const root of document.querySelectorAll("#intro,#pause,#hud,#finish,#crash,#moviePanel,#actions,#audioPanel,#seatPanel,#stage,#touch,#screenHelp")) {
+        const nodes = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        let el = root;
+        while (el) {
+          if (el.nodeType === 3) bind(el, "data");
+          else for (const attr of ["title", "aria-label"]) {
+            const value = el.getAttributeNode(attr);
+            if (value) bind(value, "value");
+          }
+          el = nodes.nextNode();
+        }
+      }
+      return () => {
+        for (const paint of bindings) paint();
+      };
+    }
+    function setTwoLines(el, key) {
+      const [first, second] = tr(key).split("|");
+      el.replaceChildren(first, document.createElement("br"), " " + second);
+    }
+    function languageMenu(signal, onChange) {
+      const { languages, selection, select, detect } = northLocale;
+      const opener = document.createElement("button");
+      opener.id = "languageButton";
+      opener.type = "button";
+      opener.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><ellipse cx="12" cy="12" rx="4.3" ry="9.3"/><path d="M3 12h18"/></svg><span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg>';
+      opener.setAttribute("aria-haspopup", "listbox");
+      opener.setAttribute("aria-controls", "languageMenu");
+      opener.setAttribute("aria-expanded", "false");
+      const backdrop = document.createElement("div"), menu = document.createElement("div");
+      backdrop.id = "languageBackdrop";
+      backdrop.hidden = true;
+      menu.id = "languageMenu";
+      menu.setAttribute("role", "listbox");
+      backdrop.append(menu);
+      document.body.append(backdrop);
+      const choices = [];
+      let here = "ready", current = 0;
+      function choose(code) {
+        close();
+        select(code);
+        render();
+        onChange();
+        opener.focus({ preventScroll: true });
+      }
+      for (const code of ["", ...Object.keys(languages)]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.tabIndex = -1;
+        b.dataset.code = code;
+        b.setAttribute("role", "option");
+        const name = document.createElement("span"), short = document.createElement("small");
+        if (code) {
+          const meta = languages[code];
+          name.textContent = meta[0];
+          name.lang = meta[2];
+          name.dir = code === "ar" ? "rtl" : "ltr";
+          short.textContent = code.toUpperCase();
+        }
+        short.setAttribute("aria-hidden", "true");
+        b.append(name, short);
+        menu.append(b);
+        choices.push(b);
+        b.onclick = () => choose(code);
+      }
+      function render() {
+        const active = languages[langCode()];
+        opener.querySelector("span").textContent = active[1];
+        opener.setAttribute("aria-label", tr("\u042F\u0437\u044B\u043A") + " \xB7 " + active[0]);
+        opener.title = tr("\u042F\u0437\u044B\u043A") + " \xB7 " + active[0];
+        menu.setAttribute("aria-label", tr("\u042F\u0437\u044B\u043A"));
+        choices[0].firstChild.textContent = tr("\u041A\u0430\u043A \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435");
+        choices[0].lastChild.textContent = detect().toUpperCase();
+        for (const b of choices) b.setAttribute("aria-selected", String(b.dataset.code === selection()));
+      }
+      function focus(index) {
+        current = (index + choices.length) % choices.length;
+        const el = choices[current];
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "nearest" });
+      }
+      function place() {
+        if (backdrop.hidden) return;
+        const box = opener.getBoundingClientRect();
+        if (here === "ready" && !document.body.classList.contains("driverPage")) {
+          menu.style.maxHeight = Math.max(50, innerHeight - 32) + "px";
+          menu.style.left = (innerWidth - menu.offsetWidth) / 2 + "px";
+          menu.style.top = (innerHeight - menu.offsetHeight) / 2 + "px";
+          return;
+        }
+        const left = here === "ready" ? box.left : box.right - menu.offsetWidth;
+        menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, left)) + "px";
+        const top = Math.max(8, Math.min(innerHeight - 128, box.bottom + 8));
+        menu.style.top = top + "px";
+        menu.style.maxHeight = Math.max(86, innerHeight - top - 12) + "px";
+      }
+      function open() {
+        backdrop.hidden = false;
+        opener.setAttribute("aria-expanded", "true");
+        place();
+        focus(choices.findIndex((b) => b.dataset.code === selection()));
+      }
+      function close() {
+        backdrop.hidden = true;
+        opener.setAttribute("aria-expanded", "false");
+      }
+      function move(mode) {
+        here = mode;
+        close();
+        opener.hidden = mode !== "ready" && mode !== "pause";
+        if (mode === "ready") document.getElementById("intro").prepend(opener);
+        if (mode === "pause") document.getElementById("leavePanel").before(opener);
+      }
+      opener.onclick = open;
+      backdrop.onclick = (e) => {
+        if (e.target === backdrop) {
+          close();
+          opener.focus({ preventScroll: true });
+        }
+      };
+      window.addEventListener("resize", place, { signal });
+      window.addEventListener("keydown", (e) => {
+        if (backdrop.hidden) {
+          if (e.target === opener && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            open();
+          }
+          return;
+        }
+        e.stopImmediatePropagation();
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        e.preventDefault();
+        const key = e.key;
+        if (key === "Escape" || key === "Tab") {
+          close();
+          opener.focus({ preventScroll: true });
+          return;
+        }
+        if (key === "ArrowDown" || key === "ArrowUp") focus(current + (key === "ArrowDown" ? 1 : -1));
+        else if (key === "Home" || key === "End") focus(key === "Home" ? 0 : choices.length - 1);
+        else if ((key === "Enter" || key === " ") && !e.repeat) choices[current].click();
+        else if (key.length === 1) {
+          const i = choices.findIndex((b) => b.firstChild.textContent.toLowerCase().startsWith(key.toLowerCase()));
+          if (i >= 0) focus(i);
+        }
+      }, { capture: true, signal });
+      render();
+      move("ready");
+      return { move };
+    }
+    function countryPicker({ get, onSelect, onBack }) {
+      const page = get("countryPage"), field = get("countrySearch"), list = get("countryList");
+      let selected = "", lastLang = "", names, rows = [];
+      const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, "").replace(/[\p{P}\s]+/gu, " ").trim();
+      function countryName(code) {
+        if (lastLang !== langCode()) {
+          lastLang = langCode();
+          names = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(document.documentElement.lang, { type: "region" }) : null;
+        }
+        return names?.of(code) || countryNames[code] || code;
+      }
+      function flag(code, spoken = true) {
+        const el = document.createElement("span");
+        el.className = "driverCountry";
+        el.dataset.code = code;
+        el.dir = "ltr";
+        if (spoken) {
+          el.title = countryName(code);
+          el.setAttribute("role", "img");
+          el.setAttribute("aria-label", el.title);
+        } else el.setAttribute("aria-hidden", "true");
+        const pic = document.createElement("img");
+        pic.alt = "";
+        pic.draggable = false;
+        pic.width = 24;
+        pic.height = 18;
+        pic.onerror = () => el.textContent = code;
+        pic.src = countryFlags[code];
+        el.append(pic);
+        return el;
+      }
+      function badge(el, code) {
+        el.querySelector(".driverCountry")?.remove();
+        if (code && countryFlags[code]) el.prepend(flag(code));
+      }
+      function refresh() {
+        const query = fold(field.value);
+        const exact = [], prefix = [], matches = [];
+        for (const row of rows) {
+          if (!query || row.matches.includes(query)) exact.push(row.button);
+          else if (row.matches.some((s) => s.startsWith(query))) prefix.push(row.button);
+          else if (row.matches.some((s) => s.includes(query))) matches.push(row.button);
+        }
+        list.replaceChildren(...exact, ...prefix, ...matches);
+        list.toggleAttribute("data-query", !!query);
+        list.scrollTop = 0;
+        get("noCountry").hidden = list.childElementCount > 0;
+      }
+      function paint() {
+        const order = new Intl.Collator(document.documentElement.lang, { sensitivity: "base" });
+        rows = Object.entries(countryNames).map(([code, english]) => {
+          const title = countryName(code);
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.code = code;
+          button.setAttribute("aria-pressed", String(selected === code));
+          const text = document.createElement("span"), tag = document.createElement("small");
+          text.textContent = title;
+          tag.textContent = code;
+          tag.dir = "ltr";
+          tag.setAttribute("aria-hidden", "true");
+          button.append(flag(code, false), text, tag);
+          const aliases = { US: "usa united states america \u0441\u0448\u0430", GB: "uk britain great britain \u0432\u0435\u043B\u0438\u043A\u043E\u0431\u0440\u0438\u0442\u0430\u043D\u0438\u044F \u0430\u043D\u0433\u043B\u0438\u044F", RU: "\u0440\u0444 \u0440\u043E\u0441\u0441\u0438\u044F russian federation", AE: "uae \u043E\u0430\u044D", KR: "south korea \u044E\u0436\u043D\u0430\u044F \u043A\u043E\u0440\u0435\u044F", DE: "deutschland germany", CN: "china prc \u043A\u043D\u0440" };
+          return { title, button, matches: [code, title, english, ...aliases[code] ? [aliases[code]] : []].map(fold) };
+        }).sort((a, b) => Number(b.button.dataset.code === selected) - Number(a.button.dataset.code === selected) || order.compare(a.title, b.title));
+        refresh();
+      }
+      function labels() {
+        get("countryTitle").textContent = tr("\u041E\u0442\u043A\u0443\u0434\u0430 \u0442\u044B?");
+        get("countryHint").textContent = tr("\u0412\u044B\u0431\u0435\u0440\u0438 \u0441\u0442\u0440\u0430\u043D\u0443. \u0415\u0451 \u0444\u043B\u0430\u0433 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0440\u044F\u0434\u043E\u043C \u0441 \u0438\u043C\u0435\u043D\u0435\u043C \u0432 \u0442\u0430\u0431\u043B\u0438\u0446\u0435 \u0440\u0435\u043A\u043E\u0440\u0434\u043E\u0432.");
+        field.placeholder = tr("\u041F\u043E\u0438\u0441\u043A \u0441\u0442\u0440\u0430\u043D\u044B");
+        field.setAttribute("aria-label", field.placeholder);
+        get("countryBack").textContent = tr("\u041D\u0430\u0437\u0430\u0434");
+        get("countrySkip").textContent = tr(selected ? "\u0411\u0435\u0437 \u0444\u043B\u0430\u0433\u0430" : "\u041F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C");
+        get("noCountry").textContent = tr("\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E");
+        list.setAttribute("aria-label", tr("\u0412\u044B\u0431\u0435\u0440\u0438 \u0441\u0442\u0440\u0430\u043D\u0443"));
+        if (!page.hidden) paint();
+      }
+      function show(code) {
+        selected = code;
+        page.hidden = false;
+        field.value = "";
+        labels();
+        if (!phoneLayout) field.focus({ preventScroll: true });
+      }
+      function hide() {
+        page.hidden = true;
+        rows = [];
+        list.replaceChildren();
+        field.value = "";
+      }
+      list.onclick = (e) => {
+        const button = e.target.closest("button[data-code]");
+        if (button && !button.hidden) onSelect(button.dataset.code);
+      };
+      field.oninput = refresh;
+      page.onkeydown = (e) => {
+        if (e.isComposing) return;
+        const inField = e.target === field;
+        if (!inField && !list.contains(e.target)) return;
+        const buttons = [...list.querySelectorAll("button:not([hidden])")];
+        if (e.key === "Enter" && inField) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat && buttons.length) {
+            if (buttons.length === 1 || field.value.trim()) buttons[0].click();
+            else buttons[0].focus();
+          }
+          return;
+        }
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const i = inField ? e.key === "ArrowDown" ? 0 : buttons.length - 1 : buttons.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1);
+        (buttons[i] || field).focus();
+      };
+      get("countrySkip").onclick = () => onSelect("");
+      get("countryBack").onclick = onBack;
+      return { show, hide, labels, badge, get open() {
+        return !page.hidden;
+      } };
+    }
+    function buildDriverMenu({ get, baseKey, formatDistance, display, openPage, closePage }) {
+      const root = get("intro");
+      root.insertAdjacentHTML("beforeend", `
+ <div id="driverDock">
+  <button type="button" id="driverEdit" aria-controls="driverWelcome">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c0-7.5 15-7.5 15 0"/></svg><bdi></bdi>
+  </button>
+  <button type="button" id="showRecords" aria-controls="records">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h11v4.5c0 3.8-2.6 6.5-5.5 6.5s-5.5-2.7-5.5-6.5zM6 6H2.5q0 6 5 6M18 6h3.5q0 6-5 6M12 15v5m-4 0h8"/></svg><span></span>
+  </button>
+ </div>
+ <div id="driverLayer" hidden>
+  <form id="driverWelcome" hidden autocomplete="off" aria-labelledby="nameTitle" aria-describedby="nameHint">
+   <h2 id="nameTitle"></h2>
+   <p id="nameHint"></p>
+   <div class="driverField">
+    <input id="driverName" dir="auto" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" enterkeyhint="done">
+    <button id="driverConfirm" type="submit"><span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+   </div>
+   <div id="shareBox">
+    <label><input id="shareRecords" type="checkbox" aria-describedby="shareHint"><span id="shareLabel"></span></label>
+    <div id="shareHint"></div>
+   </div>
+   <div class="driverLinks"><button id="driverCancel" type="button" hidden></button><button type="button" id="driverSkip"></button></div>
+  </form>
+  <section id="countryPage" hidden aria-labelledby="countryTitle" aria-describedby="countryHint">
+   <h2 id="countryTitle"></h2>
+   <p id="countryHint"></p>
+   <div class="countryBox">
+    <label for="countrySearch">
+     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+     <input id="countrySearch" autocomplete="off" type="search" dir="auto" spellcheck="false" maxlength="64" enterkeyhint="search">
+    </label>
+    <div id="countryList" role="group"></div>
+    <p id="noCountry" hidden role="status"></p>
+   </div>
+   <div class="driverLinks"><button id="countryBack" type="button"></button><button type="button" id="countrySkip"></button></div>
+  </section>
+  <section id="records" hidden aria-labelledby="recordsTitle">
+   <h2 id="recordsTitle"></h2>
+   <div id="rankScope" role="group">
+     <button id="rankWorld" type="button"></button>
+     <button id="rankLocal" type="button"></button>
+     <button id="rankTop" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14M5.5 14 12 7.5 18.5 14M12 8v12"/></svg></button>
+     <button id="rankRefresh" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 9a8.3 8.3 0 1 0 0 6M20 3v6h-6"/></svg></button>
+   </div>
+   <div id="recordModes" role="group">
+     <button id="rankRally" type="button"><span></span></button>
+     <button id="rankSprint" type="button"><span></span></button>
+   </div>
+   <div id="rankWindow">
+   <div id="rankingScroll" tabindex="0">
+    <table><thead><tr><th scope="col">#</th><th scope="col" id="recordPerson"></th><th scope="col" id="recordMeasure"></th></tr></thead><tbody id="recordRows"></tbody></table>
+    <p id="emptyRecord" role="status"></p><button id="rankMore" type="button" hidden></button>
+   </div>
+   <button id="rankPin" type="button" aria-controls="rankingScroll" hidden>
+    <span class="rankPosition"><span id="rankLabel"></span><span id="rankFraction"></span></span>
+    <span id="rankName"><bdi></bdi></span>
+    <bdi id="rankValue"></bdi>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+   </button>
+   </div>
+   <button id="recordsBack" type="button"></button>
+  </section>
+  <div id="driverNote"></div>
+ </div>`);
+      const field = get("driverName"), confirm = get("driverConfirm"), form = get("driverWelcome"), layer = get("driverLayer"), dock = get("driverDock"), board = get("records"), edit = get("driverEdit"), rank = get("showRecords");
+      let distance = true, first = false;
+      const picker = countryPicker({ get, onSelect: (code) => set(field.value, code), onBack: backToName });
+      function backToName() {
+        picker.hide();
+        form.hidden = false;
+        field.focus({ preventScroll: true });
+      }
+      for (const mode of ["Rally", "Sprint"]) {
+        const button = get("rank" + mode);
+        button.prepend(get("choose" + mode).querySelector("svg").cloneNode(true));
+        button.onclick = () => {
+          distance = mode === "Rally";
+          paintBoard();
+        };
+      }
+      const share = get("shareRecords"), scope = get("rankScope"), more = get("rankMore"), note = get("driverNote");
+      let world2 = onlineBoard.enabled, sequence = 0;
+      scope.hidden = get("shareBox").hidden = !onlineBoard.enabled;
+      get("rankWorld").onclick = () => {
+        world2 = true;
+        paintBoard();
+      };
+      get("rankLocal").onclick = () => {
+        world2 = false;
+        paintBoard();
+      };
+      get("rankRefresh").onclick = () => paintBoard();
+      more.onclick = () => paintBoard(true);
+      function hint() {
+        note.textContent = tr(!driverBook.persistent ? "\u0420\u0435\u043A\u043E\u0440\u0434\u044B \u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F \u0434\u043E \u0437\u0430\u043A\u0440\u044B\u0442\u0438\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B." : onlineBoard.enabled && board.hidden ? "\u0413\u043E\u0441\u0442\u044C \u0438\u0433\u0440\u0430\u0435\u0442 \u0431\u0435\u0437 \u043F\u0443\u0431\u043B\u0438\u043A\u0430\u0446\u0438\u0438 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u043E\u0432." : !board.hidden && world2 ? "\u041E\u0431\u0449\u0438\u0439 \u0440\u0435\u0439\u0442\u0438\u043D\u0433" : "\u0420\u0435\u043A\u043E\u0440\u0434\u044B \u0445\u0440\u0430\u043D\u044F\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0432 \u044D\u0442\u043E\u043C \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435.");
+      }
+      const pin = get("rankPin"), top = get("rankTop"), body = get("recordRows"), scroll = get("rankingScroll");
+      const viewport = get("rankWindow"), header = scroll.querySelector("th");
+      let own = null, ownRow = null, nextOffset = 0, fromMiddle = false;
+      function valueText(score) {
+        return distance ? formatDistance(score) : display(world2 ? score / 1e3 : score);
+      }
+      function syncPin() {
+        if (board.hidden || pin.hidden) return;
+        const box = scroll.getBoundingClientRect(), row = ownRow?.getBoundingClientRect();
+        const visible = !!row && row.top >= Math.max(box.top, header.getBoundingClientRect().bottom) - 1 && row.bottom <= box.bottom + 1;
+        if (visible && document.activeElement === pin) scroll.focus({ preventScroll: true });
+        pin.inert = visible;
+        pin.setAttribute("aria-hidden", String(visible));
+        viewport.classList.toggle("showPin", !visible);
+        top.hidden = !fromMiddle && scroll.scrollTop < scroll.clientHeight;
+      }
+      function setSelf(entry, total) {
+        own = entry;
+        pin.hidden = !entry;
+        viewport.classList.toggle("hasPin", !!entry);
+        if (!entry) {
+          viewport.classList.remove("showPin");
+          top.hidden = !fromMiddle;
+          return;
+        }
+        const fmt = new Intl.NumberFormat(document.documentElement.lang, { numberingSystem: "latn" });
+        const fraction = get("rankFraction");
+        fraction.replaceChildren();
+        const parts = tr("{0} \u0438\u0437 {1}", "@", "#").split(/([@#])/);
+        for (const part of parts) {
+          if (part === "@" || part === "#") {
+            const number = document.createElement("bdi");
+            number.className = part === "@" ? "place" : "total";
+            number.textContent = fmt.format(part === "@" ? entry.rank : total);
+            fraction.append(number);
+          } else fraction.append(part);
+        }
+        const nick = get("rankName"), value = get("rankValue");
+        nick.querySelector("bdi").textContent = entry.who;
+        picker.badge(nick, entry.country);
+        value.dir = distance ? "auto" : "ltr";
+        value.textContent = valueText(entry.score);
+        pin.setAttribute("aria-label", [tr("\u0412\u0430\u0448\u0435 \u043C\u0435\u0441\u0442\u043E"), fraction.textContent, entry.who, value.textContent, pin.title].join(" \xB7 "));
+        syncPin();
+      }
+      function revealSelf(animate) {
+        if (!ownRow) return;
+        const row = ownRow.getBoundingClientRect(), box = scroll.getBoundingClientRect();
+        const inset = header.offsetHeight;
+        const height = viewport.clientHeight;
+        scroll.focus({ preventScroll: true });
+        scroll.scrollTo({
+          top: scroll.scrollTop + row.top - box.top + (row.height - inset - height) / 2,
+          behavior: animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant"
+        });
+        syncPin();
+      }
+      scroll.addEventListener("scroll", syncPin, { passive: true });
+      const sizeWatch = new ResizeObserver(syncPin);
+      sizeWatch.observe(scroll);
+      sizeWatch.observe(body);
+      pin.onclick = () => {
+        if (ownRow) revealSelf(true);
+        else if (world2 && own) paintBoard(false, true);
+      };
+      top.onclick = () => {
+        if (fromMiddle) paintBoard();
+        else scroll.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        scroll.focus({ preventScroll: true });
+      };
+      async function paintBoard(append = false, near = false) {
+        const requestId = ++sequence, empty = get("emptyRecord"), mode = distance ? "rally" : "sprint";
+        get("rankRally").setAttribute("aria-pressed", String(distance));
+        get("rankSprint").setAttribute("aria-pressed", String(!distance));
+        get("rankWorld").setAttribute("aria-pressed", String(world2));
+        get("rankLocal").setAttribute("aria-pressed", String(!world2));
+        get("rankRefresh").hidden = !world2;
+        get("recordMeasure").textContent = tr(distance ? "\u0414\u0438\u0441\u0442\u0430\u043D\u0446\u0438\u044F" : "\u0412\u0440\u0435\u043C\u044F");
+        hint();
+        note.classList.remove("warning");
+        if (!append && !near) {
+          body.replaceChildren();
+          scroll.scrollTop = 0;
+          more.hidden = true;
+          ownRow = null;
+          nextOffset = 0;
+          fromMiddle = false;
+          setSelf(null);
+        }
+        const offset = append ? nextOffset : 0;
+        let rows, total, entry = null, base = offset;
+        if (world2) {
+          if (!append && !near) {
+            empty.textContent = tr("\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u043C \u0440\u0435\u043A\u043E\u0440\u0434\u044B\u2026");
+            empty.hidden = false;
+          }
+          more.disabled = pin.disabled = true;
+          try {
+            const data = await onlineBoard.list(mode, offset, near);
+            if (requestId !== sequence || board.hidden) return;
+            rows = data.rows;
+            total = data.total;
+            base = data.offset ?? offset;
+            if (onlineBoard.id && data.self?.playerId === onlineBoard.id) entry = data.self;
+            if (onlineBoard.failed(mode)) {
+              note.classList.add("warning");
+              note.textContent = tr("\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435.");
+            }
+          } catch {
+            if (requestId !== sequence || board.hidden) return;
+            const error2 = tr("\u041D\u0435\u0442 \u0441\u0432\u044F\u0437\u0438 \u0441 \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u043E\u043C. \u041B\u0438\u0447\u043D\u044B\u0435 \u0440\u0435\u043A\u043E\u0440\u0434\u044B \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u043D\u0430 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435.");
+            if (body.rows.length) {
+              note.classList.add("warning");
+              note.textContent = error2;
+            } else {
+              empty.textContent = error2;
+              empty.hidden = false;
+            }
+            return;
+          } finally {
+            if (requestId === sequence) more.disabled = pin.disabled = false;
+          }
+        } else {
+          rows = driverBook.results(baseKey(distance), distance);
+          total = rows.length;
+          pin.disabled = false;
+        }
+        if (near) {
+          body.replaceChildren();
+          ownRow = null;
+          scroll.scrollTop = 0;
+        }
+        if (!append) fromMiddle = base > 0;
+        nextOffset = base + rows.length;
+        let last = null, position = 0;
+        const self2 = world2 ? onlineBoard.id : null, before = body.rows.length;
+        const known = new Set(Array.from(body.rows, (r) => r.dataset.profile));
+        rows.forEach(({ who, score, country, playerId, rank: rank2 }, i) => {
+          if (world2 && known.has(playerId)) return;
+          const row = body.insertRow(), metric = valueText(score);
+          if (world2) row.dataset.profile = playerId;
+          if (last !== metric) position = i + 1;
+          last = metric;
+          const flag = world2 ? country : driverBook.country(who);
+          if (world2 ? self2 && self2 === playerId : who === driverBook.name) {
+            row.setAttribute("aria-current", "true");
+            ownRow = row;
+            entry = { rank: world2 ? rank2 : position, who, country: flag, score };
+          }
