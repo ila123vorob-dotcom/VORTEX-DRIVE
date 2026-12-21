@@ -2,11 +2,6 @@ name: Build VORTEX DRIVE iOS
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "VORTEX_DRIVE_iOS/**"
-      - ".github/workflows/ios-build.yml"
 
 jobs:
   build:
