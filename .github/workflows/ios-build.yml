@@ -98,6 +98,21 @@ jobs:
           PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$PROFILE_PLIST")
           TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print TeamIdentifier:0' "$PROFILE_PLIST")
           APP_ID=$(/usr/libexec/PlistBuddy -c 'Print Entitlements:application-identifier' "$PROFILE_PLIST")
+          GET_TASK_ALLOW=$(/usr/libexec/PlistBuddy -c 'Print Entitlements:get-task-allow' "$PROFILE_PLIST" 2>/dev/null || echo false)
+          PROVISIONS_ALL_DEVICES=$(/usr/libexec/PlistBuddy -c 'Print ProvisionsAllDevices' "$PROFILE_PLIST" 2>/dev/null || echo false)
+          if [ "$PROVISIONS_ALL_DEVICES" = "true" ]; then
+            EXPORT_METHOD=enterprise
+          elif /usr/libexec/PlistBuddy -c 'Print ProvisionedDevices' "$PROFILE_PLIST" >/dev/null 2>&1; then
+            if [ "$GET_TASK_ALLOW" = "true" ]; then
+              EXPORT_METHOD=development
+            else
+              EXPORT_METHOD=ad-hoc
+            fi
+          else
+            EXPORT_METHOD=app-store
+          fi
+          echo "Detected provisioning profile export method: $EXPORT_METHOD"
+          echo "EXPORT_METHOD=$EXPORT_METHOD" >> "$GITHUB_ENV"
           # Apple encodes application-identifier as AppIDPrefix.BundleID (dot, not colon).
           case "$APP_ID" in
             *.app.ivory2951.coral5096) ;;
@@ -133,7 +148,7 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-            <key>method</key><string>development</string>
+            <key>method</key><string>$EXPORT_METHOD</string>
             <key>signingStyle</key><string>manual</string>
             <key>teamID</key><string>$TEAM_ID</string>
             <key>provisioningProfiles</key><dict>
