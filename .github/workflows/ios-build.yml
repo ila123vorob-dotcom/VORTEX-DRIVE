@@ -87,8 +87,9 @@ jobs:
           PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$PROFILE_PLIST")
           TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print TeamIdentifier:0' "$PROFILE_PLIST")
           APP_ID=$(/usr/libexec/PlistBuddy -c 'Print Entitlements:application-identifier' "$PROFILE_PLIST")
+          # Apple encodes application-identifier as AppIDPrefix.BundleID (dot, not colon).
           case "$APP_ID" in
-            *:app.ivory2951.coral5096) ;;
+            *.app.ivory2951.coral5096) ;;
             *) echo "Provisioning profile does not match app bundle identifier: $APP_ID"; exit 1 ;;
           esac
 
