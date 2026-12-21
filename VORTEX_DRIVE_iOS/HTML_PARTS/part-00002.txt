@@ -1,0 +1,1000 @@
+@media(prefers-reduced-motion:no-preference){
+ .north #driverLayer>:is(form,section){animation:driverIn .36s ease-out both}
+ @keyframes driverIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+}
+
+/* The title is a temperature sign in every language. */
+html:lang(ar) body.north #intro h1[dir=ltr]{direction:ltr;unicode-bidi:isolate}
+/* The painted edges of the 3 and the 4 are equidistant from x=104.
+   Keep the literal heading for selection, screen readers and forced colours. */
+@media (forced-colors:none){
+ html body.north.home #intro h1[dir]{
+   color:transparent!important;text-shadow:none!important;white-space:nowrap;pointer-events:none;
+ }
+ .north.home #intro h1[dir]::before{
+   content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+   height:clamp(23px,2.25vw,43px);aspect-ratio:208/84;
+   background:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDggODQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmVmYSIgc3Ryb2tlLXdpZHRoPSI1LjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiA8dGl0bGU+4oiSMzTCsDwvdGl0bGU+CiA8cGF0aCBkPSJNOSA0M0gzNiIgc3Ryb2tlLXdpZHRoPSI1Ii8+CiA8cGF0aCBkPSJNNTAgMThDNTMgOSA2MSA1IDcyIDVDODUgNSA5My41IDEyIDkzLjUgMjNDOTMuNSAzMyA4NiA0MCA3MyA0MEg2OE03MyA0MEM4OCA0MCA5NiA0NyA5NiA1OUM5NiA3MSA4NiA3OSA3MiA3OUM2MCA3OSA1MSA3NCA0OCA2NCIvPgogPHBhdGggZD0iTTE0NCA1TDExMiA1NS41SDE2M00xNTEgMzBWNzgiLz4KIDxjaXJjbGUgY3g9IjE4MSIgY3k9IjE0IiByPSI4LjUiIHN0cm9rZS13aWR0aD0iNC4zIi8+Cjwvc3ZnPgo=) no-repeat center/contain;
+   filter:drop-shadow(0 2px 6px #0009);
+ }
+ .north.home:not(.driverPage) #intro h1[dir]::before{height:clamp(25px,2.63vw,51px)}
+}
+
+.north.home:not(.driverPage) #intro{--markHalf:clamp(15px,1.52vw,30px);--pickerY:calc(50% + var(--markHalf) + 9px)}
+html body.north.home:not(.driverPage) #intro h1[dir]{
+ top:50%;left:50%;width:max-content;margin:0;transform:translate(-50%,-50%);
+ font-size:clamp(28px,2.85vw,56px);font-weight:330;line-height:1.04;letter-spacing:.045em;
+ text-indent:.045em;pointer-events:none;color:#fffefa;text-shadow:0 2px 17px #000b
+}
+.north.home:not(.driverPage) #intro #languageButton{
+ top:var(--pickerY);left:50%;transform:translateX(-50%);height:34px;
+ background:transparent;border-color:transparent;backdrop-filter:none;
+ color:#f1f3f6db;gap:7px;min-width:0;padding:0 10px;text-shadow:0 2px 6px #000c
+}
+.north.home:not(.driverPage) #intro #languageButton svg:first-child{width:17px;height:17px}
+.north.home:not(.driverPage) #intro #languageButton:is(:hover,:focus-visible,[aria-expanded=true]){color:white;background:#06090e54;border-color:#ffffff47}
+.north.home:not(.driverPage) #chooseMode:before,.north.home:not(.driverPage) #chooseMode:after{
+ content:"";position:absolute;left:50%;width:1px;transform:translateX(-50%);pointer-events:none;
+}
+.north.home:not(.driverPage) #chooseMode:before{top:25%;bottom:calc(50% + var(--markHalf) + 22px);background:linear-gradient(transparent,#f7f5ea84)}
+.north.home:not(.driverPage) #chooseMode:after{top:calc(var(--pickerY) + 48px);bottom:25%;background:linear-gradient(#f7f5ea84,transparent)}
+.north.home:not(.driverPage) #intro #chooseMode span{max-width:calc(100% - 122px);line-height:1.25}
+.north.home:not(.driverPage) #languageBackdrop{background:#01030960}
+@media(max-width:900px){
+ .north.home:not(.driverPage) #intro #chooseMode button{font-size:clamp(13px,2.12vw,20px)}
+ .north.home:not(.driverPage) #intro #chooseMode span{max-width:calc(100% - 90px);overflow-wrap:anywhere}
+ .north.home:not(.driverPage) #intro #languageButton{padding-inline:4px;gap:4px;letter-spacing:.02em}
+}
+@media(max-width:560px){
+ .north.home:not(.driverPage) #intro #chooseMode span{max-width:calc(100% - 68px)}
+ .north.home:not(.driverPage) #intro #chooseMode button{letter-spacing:.025em}
+ .north.home:not(.driverPage) #intro #languageButton svg:last-child{display:none}
+}
+@media(max-height:500px){
+ .north.home:not(.driverPage) #chooseMode:before{top:21%}
+ .north.home:not(.driverPage) #chooseMode:after{bottom:23%}
+}
+
+.north #shareBox{margin:clamp(12px,2.4vh,24px) auto 0;text-align:start;color:#e9eaed;font:430 clamp(14px,1vw,17px)/1.44 var(--ui)}
+.north #shareBox label{display:flex;align-items:center;gap:10px;cursor:pointer;width:fit-content}
+.north #shareRecords{appearance:auto;accent-color:#ff907a;cursor:pointer;margin:0;padding:0;width:16px;height:16px;flex:none}
+.north #shareHint{margin:5px 0 0;margin-inline-start:26px;font-size:.92em;color:#c5cbd1}
+.north #rankScope{display:flex;align-items:center;justify-content:center;gap:4px;margin:1.75vh 0 0}
+.north #records #rankScope+div{margin-top:1.2vh}
+.north #rankScope button,.north #rankMore{height:auto;min-height:34px;padding:7px 14px;border:1px solid transparent;color:#c8cdd3;background:none;font:440 clamp(13px,1vw,17px)/1.3 var(--ui);border-radius:18px}
+.north #rankScope button[aria-pressed=true]{border-color:#ffffff43;background:#ffffff0e;color:#fff}
+.north :is(#rankScope button,#rankMore):is(:hover,:focus-visible){color:#fff;background:#ffffff18}
+.north #rankScope #rankRefresh{padding:7px 9px}
+.north #rankRefresh svg{fill:none;stroke:currentColor;stroke-width:1.6;width:17px;height:17px}
+.north #rankingScroll th{position:sticky;top:0;background:#11171cef;z-index:1}
+.north #rankMore{margin-top:8px}
+.north #driverLayer :is(#rankMore,#shareBox,#rankScope,#rankRefresh)[hidden]{display:none}
+@media(max-height:710px){.north #driverLayer #rankingScroll{max-height:29vh}.north #driverLayer #rankScope{margin-top:5px}.north #shareBox{margin-top:10px}}
+
+
+.north #rankWindow{--rank-h:clamp(195px,40vh,630px);--pin-h:64px;--rank-size:clamp(14px,1.15vw,20px)}
+.north #rankWindow.hasPin{height:var(--rank-h);display:flex;flex-direction:column;margin:1vh 0}
+.north #driverLayer #rankWindow.hasPin #rankingScroll{max-height:none;min-height:0;flex:1;margin:0}
+.north #records #rankPin{box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) max-content 16px;align-items:center;text-align:start;gap:clamp(12px,2vw,28px);width:100%;margin:0;padding:0 12px;border:0;border-radius:0;color:#ffbaa4;background:linear-gradient(90deg,#ae503b3b,#ac54432b 56%,#ac544319),#0b1019bd;box-shadow:inset 0 1px #ff967bb0,inset 0 -1px #ffb59b28;overflow:hidden;font:500 var(--rank-size)/1.2 var(--ui);font-variant-numeric:tabular-nums;letter-spacing:normal;text-transform:none;white-space:nowrap;cursor:pointer;flex:none;height:0;opacity:0;transition:opacity .16s ease,height .2s ease}
+.north #records .showPin #rankPin{height:var(--pin-h);opacity:1}
+.north #records #rankPin:is(:hover,:focus-visible){background-color:#502923c7;color:#ffd9ca}
+.north #records #rankPin[hidden],.north #rankScope #rankTop[hidden]{display:none}
+.north #records #rankPin svg{fill:none;width:16px;height:16px;stroke:currentColor;stroke-width:1.75}
+.north #driverLayer[dir=rtl] #rankPin svg{transform:scaleX(-1)}
+.north .rankPosition{display:grid;gap:1px}
+.north #rankLabel{font-size:.7em;font-weight:550;letter-spacing:.065em;text-transform:uppercase}
+.north #rankFraction{font-size:.85em;color:#e3c2b9;font-weight:430}
+.north #rankFraction .place{font-size:1.42em;font-weight:600;color:#fff4eb}
+.north #rankName{display:flex;align-items:center;gap:9px;color:#fff4ed;overflow:hidden}
+.north #rankName .driverCountry{width:20px;height:15px}
+.north #rankName bdi{overflow:hidden;text-overflow:ellipsis}
+.north #rankScope #rankTop{padding:7px 9px}
+.north #rankScope #rankTop svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.65}
+.north #rankingScroll tr[aria-current]{background:#cf634831;box-shadow:inset 0 1px #ff997e73,inset 0 -1px #ff997e73;color:#ffb69e}
+@media(max-height:710px){.north #rankWindow{--rank-h:36vh;--pin-h:52px}}
+@media(prefers-reduced-motion:reduce){.north #records #rankPin{transition:none}}
+.north #rankWindow #rankingScroll th{background:#12191f}
+.north #driverLayer #rankWindow.hasPin #rankingScroll{overflow-anchor:none}
+
+/* Country selection lives on the same windshield as the name prompt. */
+.north #driverLayer #countryPage{width:min(90vw,clamp(456px,35vw,640px));--row:clamp(40px,5vh,54px);--list:clamp(140px,30vh,324px)}
+.north #countryPage #countryTitle{font-size:clamp(29px,2.52vw,46px)}
+.north #countryHint{margin:clamp(8px,1.45vh,20px) auto clamp(16px,3vh,38px);text-wrap:balance;font:400 clamp(14px,1.08vw,19px)/1.52 var(--ui);color:#e1e4e9}
+.north .countryBox{position:relative;text-align:start}
+.north .countryBox label{display:flex;align-items:center;gap:14px;height:var(--row);position:relative;padding-inline:12px;border-bottom:1px solid #fff5}
+.north .countryBox label:after{content:"";position:absolute;inset-inline-start:0;bottom:-1px;width:50px;height:2px;background:#ff7863;box-shadow:0 0 10px #ff604c94;opacity:.5}
+.north .countryBox label:focus-within:after{opacity:1}
+.north .countryBox label svg{width:21px;height:21px;stroke-width:1.55;flex:none}
+.north #countrySearch{flex:1;background:none;color:white;text-shadow:0 2px 6px #000b;border:0;outline:none;min-width:0;font:400 clamp(17px,1.35vw,24px)/1.4 var(--ui);caret-color:#ff8b76;user-select:text;-webkit-user-select:text;color-scheme:dark;appearance:none;-webkit-appearance:none;text-align:inherit}
+.north #countrySearch::placeholder{color:#e5e9efae}
+.north #countryList{height:var(--list);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#dbe4f777 transparent;margin-top:8px;mask-image:linear-gradient(black calc(100% - 6px),transparent);padding-bottom:6px}
+.north #countryList button{width:100%;border:0;border-bottom:1px solid #f1f3f41c;border-radius:0;padding:7px 12px;min-height:var(--row);justify-content:flex-start;background:none;gap:15px;text-align:start;white-space:normal;font:400 clamp(15px,1.1vw,20px)/1.22 var(--ui);text-shadow:0 2px 8px #000b;outline-offset:-2px}
+.north #countryList small{margin-inline-start:auto;font:450 11px var(--ui);letter-spacing:.11em;color:#d1d6dc}
+.north #countryList button:is(:hover,:focus-visible),.north #countryList[data-query] button:first-child{background:#edf5ff13}
+.north #countryList button[aria-pressed=true] small{color:#ff998b}
+.north #countryList button[aria-pressed=true] small:before{content:'✓';margin-right:8px}
+.north #noCountry{position:absolute;top:calc(var(--row) + 2.5vh);width:100%;text-align:center;color:#e3e7ed}
+.north #driverLayer #countryPage .driverLinks{margin:clamp(8px,1.9vh,22px) 0 0}
+.north .driverCountry{display:inline-flex;flex:none;width:24px;height:18px;vertical-align:middle;align-items:center;justify-content:center;overflow:hidden;font:500 11px var(--ui);border-radius:2px;box-shadow:0 0 0 1px #ffffff24,0 1px 5px #0003}
+.north .driverCountry img{display:block;width:100%;height:100%;object-fit:contain}
+.north #driverDock .driverCountry,.north #recordRows .driverCountry{width:20px;height:15px}
+.north #driverDock .driverCountry+svg{display:none}
+.north #recordRows .driverCountry{margin-inline-end:9px;vertical-align:-1px}
+@media(max-height:700px){
+ .north #driverLayer #countryPage{--list:27vh;--row:36px}
+ .north #countryPage #countryTitle{font-size:26px}
+ .north #countryHint{margin:6px auto 12px;font-size:13px;line-height:1.3}
+ .north #driverLayer #countryPage .driverLinks{margin:4px 0}
+}
+@media(max-height:480px){
+ .north #driverLayer #countryPage{--list:clamp(65px,24vh,110px);--row:32px}
+ .north #countryPage #countryTitle{font-size:21px}
+ .north #countryHint{font-size:12px;margin:4px auto 6px}
+ .north #countryList button{font-size:13px;min-height:32px;padding:5px 10px}
+ .north #countryPage .driverLinks button{height:31px}
+ .north #driverLayer:has(#countryPage:not([hidden])){padding:56px 4vw 8px}
+}
+@media(max-width:450px){
+ .north #countryList button{gap:10px;font-size:14px}
+ .north #countryList small{font-size:10px}
+}
+
+.north #padOptions{font:400 14px/1.35 var(--ui);color:var(--text);margin:0 0 12px;letter-spacing:0}
+.north #padOptions .padHeading,.north #padDeviceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.north #padConnection{font-size:12px;color:#b1bac8;display:flex;align-items:center;gap:6px}
+.north #padConnection:before{content:'';border-radius:50%;width:6px;height:6px;background:#a0a9b8}
+.north #padConnection.connected:before{background:#97e2bd;box-shadow:0 0 7px #78e2b94d}
+.north #padMethods{display:flex;background:#03061066;gap:3px;padding:3px;border-radius:9px;margin:10px 0 12px;flex-wrap:wrap}
+.north #padMethods button,.north #padReset,.north #padButtons button{border:0;box-shadow:none;background:none;min-height:32px;height:auto;color:#bac2ce;padding:6px 9px;font:450 13px/1.25 var(--ui);letter-spacing:0;text-transform:none;text-shadow:none}
+.north #padMethods button{flex:1 0 auto}
+.north #padMethods button[aria-pressed=true],.north #padButtons button[aria-pressed=true]{color:white;background:#e8eef526}
+.north #padOptions button:not(:disabled):hover{color:white;background:#e8eef51c}
+.north #padHelp,.north #padAction{font:400 13px/1.4 var(--ui);margin:6px 0 10px;color:#bdc9d7}
+.north #padAction{text-align:center;color:#fff4db}
+.north #padDevice{max-width:68%;min-height:32px;min-width:0;padding:5px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:6px;border:1px solid var(--line);font:400 13px var(--ui);background:#12171f;color:#e5e9ef;color-scheme:dark}
+.north #padTest{display:grid;grid-template-columns:1.26fr 1fr 1fr;gap:16px;margin:15px 0 10px;padding:14px 0 18px;border-block:1px solid var(--line)}
+.north #padTest>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px;font-size:13px;color:#afb9c7}
+.north #padTest strong{font:500 15px/1.35 var(--ui);color:var(--paper)}
+.north #padTest i{height:4px;border-radius:3px;margin-top:5px;background:#ffffff25;position:relative}
+.north #padTest b{display:block;position:absolute;inset:0 auto 0 0;border-radius:3px;background:#eceded}
+.north #padTest>div:first-child i:after{content:'';position:absolute;left:50%;height:8px;width:2px;top:-2px;background:#d7e5ef}
+.north #padRanges{padding:0 0 10px;border-bottom:1px solid var(--line);margin:0 0 12px}
+.north #padRanges label{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(75px,1fr) 44px;gap:12px;min-height:42px;align-items:center;font:400 14px/1.25 var(--ui);overflow-wrap:anywhere}
+.north #padRanges output{text-align:end;font:400 13px/1.1 var(--ui);color:#e1e7ef;font-variant-numeric:tabular-nums}
+.north #padRanges input{width:100%;min-width:0;cursor:pointer;height:24px;padding:0;margin:0;appearance:none;-webkit-appearance:none;background:transparent;accent-color:white}
+.north #padReset{padding-inline:6px;color:#c0ccda;font-size:12px}
+.north #padButtons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.north #padButtons button{display:flex;justify-content:space-between;align-items:center;gap:6px;background:#ffffff09;min-height:42px;color:var(--text);text-align:start;overflow-wrap:anywhere}
+.north #padButtons bdi{font:550 12px/1.25 var(--ui);color:#f1f5fb;border-radius:6px;padding:4px 7px;min-width:29px;text-align:center;border:1px solid #dfeeff4a;background:#b4c6de0d}
+.north #padButtons button.pressed bdi{color:#12151a;background:#def6eb}
+.north #padButtons button:disabled{opacity:.68}
+.north #keySheet dl{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+.north #keySheet :is(dt,dd){height:auto;min-height:clamp(31px,5vh,42px);align-self:stretch;white-space:pre-wrap;overflow-wrap:anywhere}
+.north #keySheet dd{text-align:end}
+@media (max-width:460px){
+ .north #padButtons{grid-template-columns:1fr}
+ .north #padRanges label{font-size:13px;gap:6px}
+ .north #padMethods button{font-size:12px;padding:6px}
+}
+
+/* Touch presentation of the same scenes. The game surface, HUD and pedals
+   remain independent of menu scrolling and the on-screen keyboard. */
+.handheld body.north{
+ --phone-h:var(--phone-visual-height,100dvh);
+ --phone-safe:calc(var(--phone-h) - var(--edgeT) - var(--edgeB));
+ --phone-margin:max(var(--edgeL),var(--edgeR));
+ --phone-w:calc(100vw - var(--edgeL) - var(--edgeR));
+}
+.handheld .north.home #scalePicker{display:none}
+.handheld .north.home #actions{
+ inset:auto var(--edgeR) var(--edgeB) var(--edgeL);
+ gap:clamp(5px,1vw,12px);
+}
+.handheld .north.home #actions #options{width:44px}
+.handheld .north.home #actions #options span{display:none}
+.handheld .north.home #actions #movie{width:auto;min-width:44px;padding-inline:5px}
+.handheld .north.home #actions #movie span.btnLabel{display:block;font-size:12px;letter-spacing:0;white-space:normal}
+.handheld .north.home #actions #options svg{width:30px}
+.handheld .north.home #intro #languageButton{height:44px}
+.handheld .north.home #driverDock{
+ width:max-content;max-width:var(--phone-w);gap:4px;
+ bottom:calc(var(--edgeB) + clamp(46px,10dvh,118px));
+}
+.handheld .north.home #driverDock button{
+ height:44px;padding-inline:clamp(7px,1.4vw,16px);
+ font-size:clamp(13px,1.8vw,15px);gap:7px;
+}
+.handheld .north.home #driverDock button svg{width:18px;height:18px}
+.handheld .north.home #driverEdit bdi{min-width:0}
+.handheld .north.home #showRecords{flex:none}
+.handheld .north.home:not(.driverPage) #intro{
+ --mark-y:46%;
+ --pickerY:calc(var(--mark-y) + var(--markHalf) + 1px);
+}
+html.handheld body.north.home:not(.driverPage) #intro h1[dir]{top:var(--mark-y)}
+.handheld .north.home:not(.driverPage) #intro #chooseMode{
+ inset:0 var(--phone-margin);align-items:center;
+}
+.handheld .north.home:not(.driverPage) #intro #chooseMode button{
+ height:clamp(104px,40dvh,380px);transform:translateY(-4dvh);
+ gap:clamp(10px,3.8dvh,34px);min-width:0;
+}
+.handheld .north.home:not(.driverPage) #intro #chooseMode svg{width:clamp(60px,10vw,128px)}
+.handheld .north.home:not(.driverPage) #intro #chooseMode span{
+ max-width:calc(100% - 70px);font-size:clamp(14px,2.1vw,28px);
+ overflow-wrap:anywhere;letter-spacing:.045em;
+}
+.handheld .north.home:not(.driverPage) #intro #chooseMode:before{bottom:calc(100% - var(--mark-y) + var(--markHalf) + 10px)}
+.handheld .north.home:not(.driverPage) #intro #chooseMode:after{top:calc(var(--pickerY) + 46px);bottom:28%}
+.handheld .north.home #chooseMode button:not(:active):hover span:after{opacity:0}
+.handheld .north.home #chooseMode button:not(:active):hover svg{transform:none}
+.handheld .north.home #chooseMode button:active svg{transform:scale(.94)}
+@media(max-height:360px) and (orientation:landscape){
+ .handheld .north.home:not(.driverPage) #intro{--mark-y:41%}
+ .handheld .north.home:not(.driverPage) #intro #chooseMode button{transform:translateY(-9dvh);height:34dvh}
+ .handheld .north.home:not(.driverPage) #intro #chooseMode:after{display:none}
+}
+@media(orientation:portrait),(max-width:510px) and (min-height:470px){
+ .handheld .north.home:not(.driverPage) #intro{--mark-y:clamp(calc(var(--edgeT) + 58px),21dvh,27dvh);--markHalf:22px}
+ .handheld .north.home:not(.driverPage) #intro h1[dir]::before{height:clamp(31px,8.5vw,47px)}
+ .handheld .north.home:not(.driverPage) #intro #chooseMode button{
+  height:26dvh;transform:none;gap:clamp(15px,3dvh,30px)
+ }
+ .handheld .north.home:not(.driverPage) #intro #chooseMode svg{width:clamp(58px,18vw,112px)}
+ .handheld .north.home:not(.driverPage) #intro #chooseMode span{
+  max-width:94%;min-height:2.55em;font-size:clamp(13px,3.9vw,22px);letter-spacing:.02em
+ }
+ .handheld .north.home:not(.driverPage) #intro #chooseMode:before{display:none}
+ .handheld .north.home:not(.driverPage) #intro #chooseMode:after{
+  top:37%;bottom:37%;background:linear-gradient(transparent,#f7f5ea84,transparent)
+ }
+ .handheld .north.home #driverDock{bottom:calc(var(--edgeB) + clamp(56px,16dvh,150px))}
+}
+
+/* The address and keyboard bars can change height independently. Anchor
+   the profile sheet to the visual viewport, then let its contents scroll. */
+.handheld .north.home.driverPage #intro{
+ inset:var(--phone-visual-top,0px) 0 auto;height:var(--phone-h);
+ container:profile / size;overflow:hidden;padding:0;
+}
+.handheld .north.home.driverPage #intro #languageButton{top:var(--edgeT);left:var(--edgeL)}
+html.handheld body.north.home.driverPage #intro h1[dir]{
+ top:calc(var(--edgeT) + 22px);transform:translate(-50%,-50%);left:50%;
+ width:max-content;margin:0;
+}
+.handheld .north #intro #driverLayer{
+ --head-size:calc(var(--edgeT) + 50px);
+ inset:var(--head-size) 0 0;
+ padding:6px var(--phone-margin) var(--edgeB);
+ display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+ overflow:auto;overscroll-behavior:contain;
+}
+.handheld .north #intro #driverLayer :is(form,section){
+ width:min(100%,480px);flex:none;margin:auto 0 0;
+}
+.handheld .north #intro #driverLayer #records{width:min(100%,590px)}
+.handheld .north #intro #driverLayer #driverNote{
+ position:static;flex:none;margin:8px 0 auto;
+ font-size:12px;line-height:1.35;text-wrap:balance;color:#c5cbd1
+}
+.handheld .north #driverLayer :is(#driverName,#countrySearch){font-size:18px;min-height:44px}
+.handheld .north #driverLayer .driverField{margin-top:clamp(15px,4dvh,40px);padding-bottom:7px}
+.handheld .north #driverConfirm{min-height:44px;flex:none}
+.handheld .north #shareBox label{min-height:32px}
+.handheld .north #shareRecords{height:20px;width:20px}
+.handheld .north #shareHint{margin-inline-start:30px}
+.handheld .north #driverLayer .driverLinks{gap:4px;flex-wrap:wrap}
+.handheld .north #driverLayer .driverLinks button,.handheld .north #recordsBack{
+ min-height:44px;padding:8px 10px;height:auto;white-space:normal;
+}
+.handheld .north #driverLayer #countryPage{--row:44px;--list:clamp(88px,calc(var(--phone-safe) - 340px),36dvh)}
+.handheld .north #countryList button{min-height:var(--row)}
+.handheld .north #countryList,.handheld .north #rankingScroll{overscroll-behavior:contain;touch-action:pan-y}
+.handheld .north #driverLayer #rankScope button{min-height:40px;padding:6px 10px;white-space:normal}
+.handheld .north #driverLayer #rankScope #rankRefresh{min-width:40px}
+.handheld .north #driverLayer #recordModes{gap:3%}
+.handheld .north #driverLayer #recordModes button{padding-block:6px;gap:6px}
+.handheld .north #driverLayer #rankingScroll{
+ min-height:0;max-height:clamp(110px,calc(var(--phone-safe) - 336px),48dvh);
+ margin:6px 0 0;
+}
+.handheld .north #rankingScroll :is(td,th){padding:11px 6px}
+.handheld .north #rankingScroll th{padding-block:8px}
+.handheld .north #driverLayer #rankMore{min-height:44px}
+.handheld .north #emptyRecord{margin:10px auto 4px;line-height:1.35}
+
+/* The native visual viewport also shrinks when an input opens the keyboard. */
+@container profile (max-height:610px){
+ .handheld .north #intro #driverLayer{padding-top:2px}
+ .handheld .north #intro #driverLayer :is(#recordsTitle,#nameTitle,#countryTitle){font-size:22px}
+ .handheld .north #intro #driverLayer :is(#nameHint,#countryHint){margin:5px 0;font-size:13px;line-height:1.32}
+ .handheld .north #driverLayer .driverField{margin-top:8px;padding-bottom:4px}
+ .handheld .north #driverLayer #shareBox{margin-top:6px;font-size:13px}
+ .handheld .north #driverLayer #shareHint{margin-top:0}
+ .handheld .north #driverLayer :is(.driverLinks,#rankScope,#recordModes){margin-top:3px}
+ .handheld .north #intro #driverLayer #driverNote{font-size:11px;margin-top:1px}
+ .handheld .north #driverLayer #countryPage{--list:clamp(70px,calc(var(--phone-safe) - 242px),235px)}
+ .handheld .north #driverLayer #countryPage .driverLinks{margin:0}
+ .handheld .north #driverLayer #rankingScroll{max-height:clamp(90px,calc(var(--phone-safe) - 256px),260px)}
+ .handheld .north #rankingScroll td{padding-block:8px}
+}
+@container profile (max-height:390px){
+ .handheld .north #intro #driverLayer{--head-size:calc(var(--edgeT) + 44px)}
+ .handheld .north #driverLayer #recordModes button{font-size:13px;min-height:39px}
+ .handheld .north #driverLayer #rankScope button{min-height:35px}
+ .handheld .north #driverLayer #rankingScroll{max-height:max(76px,calc(var(--phone-safe) - 232px))}
+ .handheld .north #intro #driverLayer .driverLinks button,.handheld .north #recordsBack{min-height:38px}
+ .handheld .north #driverLayer #countryPage{--list:max(68px,calc(var(--phone-safe) - 219px))}
+}
+@container profile (max-height:270px){
+ .handheld .north.home.driverPage #intro :is(h1[dir],#languageButton){display:none}
+ .handheld .north #intro #driverLayer{--head-size:0px;padding-block:4px}
+ .handheld .north #driverLayer #countryPage{--list:max(44px,calc(var(--phone-h) - 106px))}
+ .handheld .north #countryPage :is(#countryTitle,#countryHint){display:none}
+ .handheld .north #driverLayer #driverWelcome :is(#nameHint,#nameTitle){display:none}
+}
+
+/* Scrolling from a row or button should work as well as dragging a gap. */
+.handheld .north :is(#languageMenu,#driverLayer,#pause,#audioPanel,#seatPanel,#moviePanel,#finish,#crash) button{touch-action:pan-y}
+.handheld .north #languageBackdrop{background:#01030990;display:grid;place-items:center;padding:var(--edgeT) var(--edgeR) var(--edgeB) var(--edgeL)}
+.handheld .north #languageMenu{
+ position:static;max-height:var(--phone-safe)!important;
+ width:min(290px,100%);touch-action:pan-y;
+}
+.handheld .north #languageMenu button{height:44px}
+.handheld .north :is(#pause,#audioPanel){padding:var(--edgeT) var(--edgeR) var(--edgeB) var(--edgeL);grid-template-columns:minmax(0,1fr)}
+.handheld .north #pause .menu,.handheld .north #audioPanel .mixBox{
+ max-height:var(--phone-safe);padding:14px clamp(14px,3vw,24px);
+ overscroll-behavior:contain;touch-action:pan-y
+}
+.handheld .north :is(#pause,#audioPanel) :is(.dismiss,#closeAudio){width:40px;height:40px;flex:none}
+.handheld .north #pause :is(.menuHead,#menuHeading){min-width:0;overflow-wrap:anywhere}
+.handheld .north #pause #languageButton{height:40px}
+.handheld .north #pause .menuHead,.handheld .north #audioPanel .mixBox header{padding-bottom:10px}
+.handheld .north #pause .menuHead h2,.handheld .north #audioPanel .mixBox h2{font-size:clamp(20px,4vw,25px)}
+.handheld .north #pause #preferences button{min-height:44px;font-size:15px;white-space:normal}
+.handheld .north #pause #quality .limitRow{gap:6px;flex-wrap:wrap}
+.handheld .north #pause #quality .limitRow button{height:35px;min-width:40px}
+.handheld .north #pause #quality .scaleHead{gap:6px}
+.handheld .north #pause #quality .scaleHead :is(#renderPercent,#renderPx){white-space:nowrap}
+.handheld .north #pause :is(#viewOptions,#runActions){gap:5px;margin-top:6px}
+.handheld .north #pause :is(#viewOptions,#runActions,#movieTools) button{
+ white-space:normal;height:auto;min-height:42px;padding-block:7px;
+}
+.handheld .north #audioPanel .mixBox{display:block}
+.handheld .north #audioPanel #mixControls .mixRange{margin-top:6px;font-size:15px}
+.handheld .north #audioPanel .mixBox button{min-height:40px;white-space:normal}
+.handheld .north #audioPanel #saveMixBox{padding-inline:0;flex-wrap:wrap}
+.handheld .north #audioPanel #saveMixBox>span{min-width:0;flex:1}
+.handheld .north #seatPanel{padding:14px;max-height:var(--phone-safe);right:var(--edgeR);width:min(340px,46vw)}
+.handheld .north #seatPanel button{white-space:normal;height:auto;min-height:38px}
+.handheld .north :is(#audioPanel,#seatPanel,#pause) input[type=range]{height:34px;touch-action:pan-y}
+.handheld .north :is(#audioPanel,#seatPanel,#pause) input[type=range]::-webkit-slider-thumb{height:18px;width:18px;margin-top:-7px}
+.handheld .north :is(#audioPanel,#seatPanel,#pause) input[type=range]::-moz-range-thumb{height:18px;width:18px}
+@media (orientation:portrait) and (max-width:565px){
+ .handheld .north #seatPanel{
+  width:min(376px,var(--phone-w));right:50%;bottom:var(--edgeB);
+  max-height:calc(50dvh - var(--edgeB));padding:12px 15px
+ }
+}
+.handheld .north dialog.menu{max-height:var(--phone-safe);max-width:var(--phone-w);overscroll-behavior:contain}
+.handheld .north :is(#finish,#crash){
+ padding:var(--edgeT) var(--edgeR) max(var(--edgeB),5dvh) var(--edgeL);
+ overflow:auto;pointer-events:auto;overscroll-behavior:contain;touch-action:pan-y;--accent:var(--paper)
+}
+.handheld .north #finish{inset:0;align-items:safe flex-end}
+.handheld .north #crash{justify-content:safe flex-end}
+.handheld .north :is(#finish,#crash) h2{font:330 clamp(30px,min(7.5vw,10dvh),60px)/1.2 var(--ui);letter-spacing:-.025em;margin:8px 0 14px}
+.handheld .north :is(#finish,#crash) .tag:before{width:22px;height:1px;background:currentColor}
+.handheld .north :is(#finish,#crash) .row{gap:8px}
+.handheld .north :is(#finish,#crash) button{height:auto;min-height:44px;white-space:normal}
+.handheld .north :is(#finish,#crash) .primary{color:#14181e;background:var(--paper)}
+
+/* In landscape keep the action row visible while editing the quality presets. */
+@media(orientation:landscape) and (min-width:620px) and (max-height:520px){
+ .handheld .north #pause .menu{width:min(740px,100%);padding:10px 18px 14px}
+ .handheld .north #pauseMain{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:24px;align-items:center}
+ .handheld .north #pauseMain .menuHead{grid-column:1/-1;padding-bottom:7px}
+ .handheld .north #pauseMain #quality{grid-column:1;grid-row:2;border-bottom:0}
+ .handheld .north #pauseMain #preferences{border-top:1px solid var(--line);grid-column:2;align-self:start}
+ .handheld .north #pauseMain #viewOptions{grid-row:3;grid-column:2;margin:0}
+ .handheld .north #pauseMain #movieTools{grid-row:3;grid-column:1;margin:0}
+ .handheld .north #pauseMain #runActions{grid-column:1/-1}
+ .handheld .north #pauseMain .limitRow span{font-size:13px}
+ .handheld .north #pauseMain #quality .limitRow button{padding-inline:7px}
+}
+
+.handheld .north #rankWindow{--rank-h:clamp(156px,calc(var(--phone-safe) - 320px),52.7dvh);--pin-h:54px}
+.handheld .north #records #rankPin{padding:0 7px;gap:10px;grid-template-columns:auto minmax(0,1fr) max-content 14px}
+.handheld .north #rankName{gap:6px}
+.handheld .north #rankScope #rankTop{min-width:40px}
+@container profile (max-height:610px){
+ .handheld .north #intro #driverLayer #records{display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:2px}
+ .handheld .north #intro #driverLayer #records[hidden]{display:none}
+ .handheld .north #intro #driverLayer #recordsTitle{text-align:start;font-size:19px}
+ .handheld .north #intro #driverLayer #rankScope{margin:0}
+ .handheld .north #intro #driverLayer #recordModes,.handheld .north #rankWindow,.handheld .north #recordsBack{grid-column:1/-1;margin:0}
+ .handheld .north #intro #driverLayer #records #recordModes button{min-height:38px;padding:4px 0}
+ .handheld .north #driverLayer #rankWindow{--rank-h:max(144px,calc(var(--phone-safe) - 192px));--pin-h:52px}
+ .handheld .north #intro #driverLayer #recordsBack{min-height:36px;padding:4px 0;justify-self:center}
+ .handheld .north #intro #driverLayer #records:not([hidden])~#driverNote:not(.warning){display:none}
+ .handheld .north #intro #driverLayer #records{margin-block:auto}
+ .handheld .north #rankingScroll td{padding-block:7px}
+ .handheld .north #rankingScroll th{padding-block:5px}
+}
+@media(max-width:375px){
+ .handheld .north #records #rankPin{gap:6px;font-size:13px;padding:0 4px;grid-template-columns:auto minmax(0,1fr) max-content 12px}
+}
+
+/* Touch controls sit below the dashboard. The wheel is the visual centre. */
+.handheld body.north #actions #wipe {display:none}
+.handheld body.north.home #actions #full{
+ top:var(--edgeT);right:var(--edgeR);min-width:44px;height:44px;
+ font-size:13px;border-color:#fff5;touch-action:manipulation
+}
+.handheld body.north.home #actions #full:not(:active):hover{
+ background:#080d1199;color:#fff
+}
+/* Keep the action discoverable even when Safari needs installation help.
+   On narrow name screens allow room for both the language and wordmark. */
+.handheld body.north.home #actions #full{
+ width:auto;gap:7px;padding:0 12px;max-width:calc(50vw - var(--edgeR) - 8px);
+ font-size:clamp(12px,2.1vw,13px)
+}
+.handheld body.north.home #actions #full span{
+ display:block;white-space:normal;line-height:1.15;text-align:center;min-width:0
+}
+.handheld body.north.home #actions #full svg{flex:none;width:18px;height:18px}
+.handheld body.north.home.driverPage #actions #full{
+ max-width:calc(50vw - var(--edgeR) - 38px);
+}
+@media(max-width:440px){
+ .handheld body.north.home #actions #full{padding:0 8px;gap:5px}
+ .handheld body.north.home.driverPage #actions #full{padding:0 6px}
+ .handheld body.north.home.driverPage #actions #full svg{display:none}
+}
+.handheld body.north.drive:not(.clean) #actions #full:not([hidden]){
+ display:flex;align-items:center;justify-content:center;order:4;flex:none;
+ width:44px;height:44px;padding:0;background:#080b1059;border:1px solid #ffffff25;
+ border-radius:50%;color:#fff
+}
+@media(max-width:380px){
+ .handheld body.north.drive:not(.clean) #actions #full:not([hidden]){width:40px;height:40px}
+ .handheld body.north.drive:has(#movie[aria-pressed=true]) #distance{width:37vw}
+}
+@media(max-width:680px),(max-height:430px){
+ html:not(.handheld) body.north.home #actions #full{
+  width:auto;height:39px;padding:0 10px;gap:7px;font-size:12px
+ }
+ html:not(.handheld) body.north.home #actions #full span{display:inline}
+}
+.handheld.standalone body.north :is(#enterScreen,#full){display:none!important}
+.handheld body.north #screenHelp{overflow:auto;touch-action:pan-y;padding:20px;line-height:1.42;background:var(--sheet)}
+.handheld body.north #screenHelp :is(form,p,button){white-space:normal}
+.handheld body.north #screenHelp #copyGame{margin:0 0 10px}
+.handheld body.north #screenHelp button{min-height:44px}
+.handheld body.north #keySheet dl{grid-template-columns: minmax(0, .87fr) minmax(0,1.3fr);column-gap:10px}
+.handheld body.north #keySheet :is(dt,dd){white-space:normal;height:auto;min-height:42px;padding:8px 0}
+.handheld body.north #keySheet dd{text-align:end}
+.handheld body.north #keySheet #assist{display:flex;width:100%;margin-top:12px;justify-content:space-between;white-space:normal;min-height:44px}
+.handheld body.north #keySheet #assist::after{content:'';flex:none;width:30px;height:17px;border-radius:20px;background:radial-gradient(circle at 8px center,#ddd 5px,transparent 6px),#ffffff22}
+.handheld body.north #keySheet #assist[aria-pressed=true]::after{background:radial-gradient(circle at 22px center,#fff 5px,transparent 6px),#d85447}
+.handheld .north #runActions button{padding-inline:6px;min-width:0}
+.handheld .north #runActions #resume{flex:1.35}
+.handheld .north.drive{
+ --track-pad:var(--edgeL);--track-top:calc(var(--edgeT) + 4px);
+ --pedal-h:clamp(54px,16dvh,80px);
+ --track-bottom:calc(var(--edgeB) + var(--pedal-h) + 15px)
+}
+.handheld .north.drive #touch{
+ display:flex;gap:5px;align-items:flex-end;z-index:2;
+ padding-inline:var(--edgeL) var(--edgeR);
+}
+.handheld .north.impact.drive #touch{display:none}
+.handheld .north.drive #touch div{gap:clamp(4px,1.1vw,12px)}
+.handheld .north.drive #touch button,.handheld #touchEditor .editKey{
+ flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;
+ gap:3px;white-space:normal;text-align:center;
+ width:clamp(48px,min(16vw,11.8dvh + 4vw),108px);height:var(--pedal-h);
+ background:linear-gradient(180deg,#14191e85,#0c1016aa);border:1px solid #e8f2ff50;
+ border-radius:14px;color:#f5f7fb;text-shadow:0 1px 3px #000b;
+ font:500 clamp(10px,1.42vw,14px)/1.08 var(--ui);
+ -webkit-tap-highlight-color:transparent;transition:background .08s,color .08s
+}
+.handheld .north.drive #touch button::before,.handheld .north.drive #touch button::after{display:none}
+.handheld .north.drive #touch button svg,.handheld #touchEditor .editKey svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;flex:none}
+.handheld .north.drive #touch button[data-key=KeyW],.handheld #touchEditor .editKey[data-key=KeyW]{height:calc(var(--pedal-h) + 8px);color:#ffc991;border-color:#ffc48b9c}
+.handheld .north.drive #touch button.down{color:#120e09;background:#ffc58dea;border-color:#ffe2cc;text-shadow:none}
+.handheld .north.drive #touch button>*,.handheld #touchEditor .editKey>*{pointer-events:none}
+.handheld .north.drive #status{right:var(--edgeR);bottom:var(--track-bottom);font-size:12px}
+.handheld .north.drive #speedo{
+ left:var(--edgeL);bottom:var(--track-bottom);gap:8px
+}
+.handheld .north.drive #kmh{font-size:clamp(29px,8.5dvh,45px)}
+.handheld .north.drive #gearDial{width:29px}
+.handheld .north.drive #speedo small{font-size:10px}
+.handheld .north.drive #rallyBest{font-size:10px;letter-spacing:.04em}
+.handheld .north.drive #distance{top:var(--track-top);width:clamp(163px,28vw,215px)}
+.handheld .north.drive #actions{right:var(--edgeR);top:var(--edgeT);gap:2px}
+.handheld body.north.drive #actions :is(#wipe,#options,#movie[aria-pressed=true]){
+ display:flex;align-items:center;justify-content:center;
+ width:44px;height:44px;min-width:44px;padding:0;
+ background:#080b1059;border:1px solid #ffffff25;border-radius:50%;color:#fff
+}
+.handheld body.north.drive #actions :is(#wipe,#options):active{background:#ffffff33}
+.handheld body.north.drive #actions #wipe svg{width:23px;height:23px;stroke-width:1.6}
+.handheld body.north.drive #actions #movie[aria-pressed=true] .btnLabel{display:none}
+.handheld .north.drive #hudHint{display:none}
+.handheld .north.drive #musicHint{
+ bottom:calc(var(--edgeB) + var(--pedal-h) + 13px);width:min(53vw,530px);
+ font-size:clamp(11px,1.6vw,15px);line-height:1.25;letter-spacing:.018em;
+ text-shadow:0 1px 3px #000,0 1px 9px #000,0 1px 16px #000
+}
+.handheld .north.drive #musicHint .signature{margin-top:.35em;font-size:1em}
+.handheld .north.drive #musicHint .shareLine{display:inline}
+.handheld .north.drive #musicHint .shareLine+.shareLine:before{content:' '}
+.handheld .north.drive #toast{bottom:calc(var(--track-bottom) + 10px)}
+.handheld .north.drive #toast,.handheld .north.home #toast{max-width:82vw;white-space:normal}
+@media(max-height:345px),(max-width:730px){
+ .handheld .north.drive #touch button span,.handheld #touchEditor .editKey span{display:none}
+ .handheld .north.drive #rallyBest{display:none}
+ .handheld .north.drive #note{gap:5px}
+ .handheld .north.drive #noteDistance{font-size:14px}
+ .handheld .north.drive #noteSpeed{font-size:11px}
+ .handheld .north.drive #musicHint{bottom:calc(var(--edgeB) + var(--pedal-h) + 7px)}
+}
+@media(max-width:560px){
+ .handheld .north.drive #note{top:calc(var(--track-top) + 57px)}
+ .handheld .north.drive #distance{width:min(46vw,180px)}
+ .handheld .north.drive #distance .row{gap:4px}
+ .handheld .north.drive #touch button,.handheld #touchEditor .editKey{width:clamp(45px,15.8vw,75px)}
+ .handheld .north.drive #status{max-width:43vw;font-size:11px}
+ .handheld .north.drive #musicHint{
+  bottom:calc(var(--track-bottom) + 65px);width:90vw;font-size:clamp(12px,3.55vw,16px)
+ }
+}
+@media(min-width:561px) and (max-width:780px){
+ .handheld .north.drive #distance{width:24vw}
+ .handheld .north.drive #distance .row{gap:5px}
+ .handheld .north.drive #routeMark{display:none}
+}
+@media(max-width:380px){
+ .handheld .north.drive #meters span{display:none}
+ .handheld .north.drive #actions{gap:0}
+ .handheld body.north.drive #actions :is(#wipe,#options,#movie[aria-pressed=true]){min-width:40px;width:40px;height:40px}
+}
+.handheld .north.driverPage #intro :is(input[type=text],input[type=search]){
+ -webkit-user-select:text;user-select:text;font-size:16px;touch-action:manipulation
+}
+.handheld .north.home #intro #driverLayer[hidden],.handheld .north.home #intro #driverDock[hidden],
+.handheld .north.home #intro #chooseMode[hidden],.handheld .north #actions #full[hidden]{display:none!important}
+
+
+.handheld .north.home.driverPage #intro #driverLayer :is(form,section)[hidden],
+.handheld .north #pauseMain[hidden]{display:none!important}
+.handheld .north #pauseMain #renderPercent{min-width:3em}
+@media(min-width:730px) and (max-height:520px){
+ .handheld .north.drive #musicHint{bottom:calc(var(--edgeB) + 10px);width:min(39vw,425px);left:46.5%;font-size:clamp(11px,1.56vw,15px)}
+}
+@media(max-height:360px) and (orientation:landscape){
+ .handheld .north #keySheet :is(dt,dd){font-size:13px;min-height:31px;padding-block:5px}
+ .handheld .north #keySheet #assist{margin-top:5px}
+}
+
+/* Shared screen space for the five controls. Keep the top controls,
+   browser edges, home indicator and editor tools clear at all times. */
+.handheld .north{--touchTop:158px}
+.handheld #touchArea{
+ position:fixed;inset:calc(var(--edgeT) + var(--touchTop)) var(--edgeR) var(--edgeB) var(--edgeL);
+ pointer-events:none;visibility:hidden
+}
+.handheld .north #pause.editingTouch{visibility:hidden;backdrop-filter:none;-webkit-backdrop-filter:none}
+.handheld .north #pause #preferences button#editTouch svg:first-child{color:#ffd3ac}
+/* Keep the editor reachable without scrolling past graphics on small phones. */
+@media(max-width:619px) and (max-height:620px){
+ .handheld .north #pauseMain{display:flex;flex-direction:column}
+ .handheld .north #pauseMain .menuHead{order:-2}
+ .handheld .north #pauseMain #preferences{order:-1}
+}
+.handheld .north #touchEditor{
+ position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+ padding:0;border:0;margin:0;color:var(--paper);overflow:hidden;
+ background:linear-gradient(to bottom,#01050a56 0%,#03060a21 55%,#0103064d);
+ font:500 14px/1.2 var(--ui);touch-action:none;overscroll-behavior:none
+}
+#touchEditor::backdrop{background:transparent}
+#touchEditor::before{
+ content:'';position:absolute;inset:0;pointer-events:none;
+ background:radial-gradient(circle,#fff3 1px,transparent 1.25px) center / 24px 24px;
+ mask-image:linear-gradient(transparent 8%,#0007 65%,#000)
+}
+.handheld .north #touchEditor .editKey,.handheld .north.drive #touch.freeKeys button{
+ position:fixed;margin:0;padding:0;overflow:hidden;touch-action:none;
+ font-size:clamp(10px,calc(clamp(10px,1.42vw,14px)*var(--keyScale,1)),19px);
+ -webkit-touch-callout:none
+}
+.handheld .north #touchEditor .editKey svg,.handheld .north.drive #touch.freeKeys button svg{
+ width:clamp(18px,calc(24px*var(--keyScale,1)),40px);height:clamp(18px,calc(24px*var(--keyScale,1)),40px)
+}
+.handheld .north #touchEditor .editKey{cursor:grab}
+.handheld .north #touchEditor button.editKey[aria-pressed=true]{
+ border-color:#ffd0a1;outline:1.5px solid #ffc78e;outline-offset:3px;box-shadow:0 0 24px #f7a96335;z-index:1
+}
+.handheld .north #touchEditor .editKey.moving{cursor:grabbing;background:#34251dea;opacity:1!important}
+.handheld .north #touchEditor .editKey span,.handheld .north.drive #touch.freeKeys button span{
+ max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25
+}
+#touchTools{
+ position:absolute;top:var(--edgeT);left:50%;transform:translateX(-50%);z-index:2;
+ width:min(var(--phone-w),680px);padding:6px 13px 3px;border:1px solid #ffffff24;
+ border-radius:15px;background:linear-gradient(135deg,#181d22f2,#101316ed);box-shadow:0 10px 24px #0004
+}
+:lang(ar) #touchTools{direction:rtl}
+.touchHeader{display:flex;align-items:center;gap:6px}
+.touchTitle{flex:1;min-width:0;padding-inline-start:1px}
+.touchTitle strong{display:block;color:#ffcf9f;font-weight:550;font-size:16px}
+.touchTitle small{display:block;font-weight:400;color:#c3c6cb;font-size:12px;margin-top:3px}
+#touchTools button{
+ color:#f1f1f2;min-width:40px;height:40px;padding:0 10px;font-size:13px;font-weight:500;
+ border-radius:10px;touch-action:manipulation;gap:6px
+}
+#touchTools button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#touchTools #swapTouch{padding:0}
+#touchTools #swapTouch[aria-pressed=true]{color:#ffcf9f;background:#ffa96b1a;border-color:#ffc78e66}
+#touchTools #saveTouch{background:var(--paper);border-color:transparent;color:#101215;font-weight:600}
+#touchTools #cancelTouch svg{display:none}
+#touchTools button:active{filter:brightness(.7)}
+.touchRanges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin-top:7px}
+.touchRanges label{display:grid;grid-template-columns:1fr auto;align-items:center;color:#e3e5e9;font-size:13px;gap:0 4px;line-height:16px}
+.touchRanges output{font-variant-numeric:tabular-nums;color:#ffcf9f;direction:ltr}
+.touchRanges input{
+ display:block;appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:34px;
+ padding:0;margin:0;background:transparent;cursor:pointer;grid-column:1/-1;touch-action:none;direction:ltr
+}
+.touchRanges input::-webkit-slider-runnable-track{height:3px;border-radius:4px;background:linear-gradient(to right,#ffd1a5 var(--fill),#ffffff36 var(--fill))}
+.touchRanges input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7.5px;border-radius:50%;background:#faf9f5;box-shadow:0 2px 6px #0006}
+.touchRanges input::-moz-range-track{height:3px;border-radius:4px;background:#ffffff36}
+.touchRanges input::-moz-range-progress{height:3px;background:#ffd1a5}
+.touchRanges input::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#faf9f5}
+@media (max-width:730px){
+ #touchTools #resetTouch span{display:none}
+ #touchTools #resetTouch{padding:0}
+ .touchTitle small{font-size:11px}
+}
+@media(max-width:620px){
+ .touchTitle small{display:none}
+ #touchTools{padding-inline:10px}
+ .touchRanges{gap:16px}
+}
+@media(max-width:495px){
+ #touchTools button{font-size:12px}
+ #touchTools #cancelTouch span,#touchTools #saveTouch svg{display:none}
+ #touchTools #cancelTouch{padding:0}
+ #touchTools #cancelTouch svg{display:block}
+ .touchRanges label{font-size:12px}
+ .touchTitle strong{font-size:14px}
+}
+@media(max-width:380px){
+ #touchTools #saveTouch span{display:none}
+ #touchTools #saveTouch{padding:0}
+ #touchTools #saveTouch svg{display:block}
+ .touchRanges label{font-size:11px}
+ .touchRanges{gap:12px}
+}
+@media(orientation:landscape) and (max-height:430px) and (min-width:620px){
+ .handheld .north #pause #preferences button{min-height:39px;height:auto;padding-block:6px}
+ .handheld .north #pause .menu{padding-block:7px 9px}
+ .handheld .north #pause #pauseMain .menuHead{padding-bottom:4px}
+}
+
+/* Short switches leave the driving surface free for both thumbs. */
+.touchModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 0 5px}
+#touchTools .touchModes button{
+ min-width:0;padding:0 10px;height:36px;border-radius:9px;justify-content:space-between;
+ border:1px solid #ffffff24;background:#ffffff06;text-align:start;
+ font-size:clamp(11px,2.4vw,13px);line-height:1.04;white-space:normal
+}
+#touchTools .touchModes i{display:block;width:29px;height:17px;border-radius:16px;background:#ffffff27;flex:none;position:relative}
+#touchTools .touchModes i:before{
+ content:'';position:absolute;inset-block-start:3px;inset-inline-start:3px;width:11px;height:11px;
+ border-radius:50%;background:#ddd;transition:inset-inline-start .14s
+}
+#touchTools .touchModes [aria-pressed=true]{color:#ffcca0;border-color:#ffc88f66;background:#ee9a4914}
+#touchTools .touchModes [aria-pressed=true] i{background:#ffbf85}
+#touchTools .touchModes [aria-pressed=true] i:before{inset-inline-start:15px;background:#211b16}
+@media(max-width:415px){
+ .touchModes{gap:7px}
+ #touchTools .touchModes button{padding-inline:7px;gap:4px}
+}
+.handheld .north #touchEditor .touchAxis,.handheld .north.drive #touch button.touchAxis{
+ --inset:clamp(20px,calc(26px * var(--keyScale,1)),32px);
+ --ball:clamp(20px,calc(26px * var(--keyScale,1)),36px);
+ direction:ltr;touch-action:none;user-select:none;-webkit-touch-callout:none;
+ color:#f7f6f3;background:linear-gradient(180deg,#14191eac,#090d13bf);
+ border-radius:17px;box-shadow:inset 0 1px 5px #0001
+}
+.handheld .north #touchEditor .touchAxis[data-key=Throttle],.handheld .north.drive #touch button.touchAxis[data-key=Throttle]{
+ color:#ffca91;border-color:#ffc48ba8
+}
+.handheld .north.drive #touch button.touchAxis.engaged{
+ color:#ffcd9f;border-color:#ffcf9fdb;background:linear-gradient(180deg,#30251ac7,#0b0d13cf)
+}
+.axisRail,.axisFill,.axisThumb{position:absolute;display:block;pointer-events:none;border-radius:100px}
+.axisRail{background:#f0f3ff3a;box-shadow:0 1px 3px #0004}
+.axisFill{background:currentColor;box-shadow:0 0 8px #fbc89250}
+.axisThumb{
+ width:var(--ball);height:var(--ball);transform:translate(-50%,-50%);background:currentColor;
+ box-shadow:inset 0 -3px 4px #0002,inset 0 2px 3px #fff3,0 1px 5px #0006,0 0 10px #fdbe8544
+}
+.axisThumb:before,.axisThumb:after{content:'';position:absolute;top:31%;height:38%;width:1.5px;border-radius:1px;left:40%;background:#32282178}
+.axisThumb:after{left:57%}
+[data-key=Steer] .axisRail{left:var(--inset);right:var(--inset);top:calc(50% - 2px);height:4px}
+[data-key=Steer] .axisRail:before{
+ content:'';position:absolute;left:calc(50% - 1px);width:2px;top:-6px;height:16px;border-radius:2px;background:#ffd2aab5
+}
+[data-key=Steer] .axisFill{left:var(--start);width:var(--length);height:100%}
+[data-key=Steer] .axisThumb{left:var(--pos);top:50%}
+[data-key=Throttle] .axisRail{top:var(--inset);bottom:calc(var(--ball) / 2 + 6px);left:calc(50% - 2px);width:4px}
+[data-key=Throttle] .axisFill{bottom:0;height:var(--length);width:100%}
+[data-key=Throttle] .axisThumb{left:50%;top:calc(100% - var(--pos));transform:translate(-50%,-50%) rotate(90deg)}
+.handheld .north :is(#touchEditor,#touch.freeKeys) button.touchAxis svg{
+ position:absolute;display:block;width:16px;height:16px;stroke-width:2;
+ stroke-linecap:round;stroke-linejoin:round;opacity:.82
+}
+.touchAxis[data-key=Steer] svg{left:2px;top:calc(50% - 8px)}
+.touchAxis[data-key=Steer] svg:last-child{left:auto;right:2px}
+.touchAxis[data-key=Throttle] svg{top:4px;left:calc(50% - 8px)}
+@media(prefers-reduced-motion:no-preference){
+ .touchAxis:not(.engaged) .axisThumb{transition:top .1s ease-out,left .1s ease-out}
+ .touchAxis:not(.engaged) .axisFill{transition:height .1s ease-out,left .1s ease-out,width .1s ease-out}
+}
+
+
+</style>
+</head>
+<body>
+<dialog class="menu" id="screenHelp" aria-labelledby="screenHeading">
+ <h2 id="screenHeading">Игра без панелей Safari</h2>
+ <p>Открой игру в Safari. Нажми «Поделиться» и выбери «На экран „Домой“».</p>
+ <p>Если есть переключатель «Открыть как веб‑приложение», включи его. Нажми «Добавить» и запусти игру с иконки.</p>
+ <button type="button" id="copyGame" hidden>Скопировать ссылку</button>
+ <form method="dialog"><button class="primary">Понятно</button></form>
+</dialog>
+<main id="stage" aria-label="Зимняя трасса, вид из салона BMW"></main>
+<div id="load">Подготовка трассы…</div>
+<script>// Runs before the 3D bundle, including for the loading and error messages.
+// Only a manual override is persisted. "Auto" is evaluated on every load.
+const northLocale=(()=>{
+ // Each entry follows the column order en, de, fr, es, pt-BR, ar, ja, zh-Hans.
+// A vertical bar marks a preferred line break in a two-line hint.
+const menuText={
+  "Ралли и спринт": ["Rally and sprint","Rallye und Sprint","Rallye et sprint","Rally y sprint","Rali e sprint","رالي وسبرنت","ラリーとスプリント","拉力赛与短程赛"],
+  "Язык": ["Language","Sprache","Langue","Idioma","Idioma","اللغة","言語","语言"],
+  "Как в браузере": ["Browser language","Browsersprache","Langue du navigateur","Idioma del navegador","Idioma do navegador","لغة المتصفح","ブラウザに合わせる","跟随浏览器"],
+  "Режим заезда": ["Race mode","Rennmodus","Mode de course","Modo de carrera","Modo de corrida","نمط السباق","レースモード","比赛模式"],
+  "Бесконечное ралли": ["Endless rally","Endlos-Rallye","Rallye sans fin","Rally sin fin","Rali sem fim","رالي بلا نهاية","エンドレスラリー","无尽拉力赛"],
+  "Спринт": ["Sprint","Sprint","Sprint","Sprint","Sprint","سبرنت","スプリント","短程赛"],
+  "Зимняя трасса, вид из салона BMW": ["Winter road seen from inside a BMW","Winterstrecke aus dem BMW-Cockpit","Route enneigée vue depuis l’habitacle d’une BMW","Carretera nevada desde el interior de un BMW","Estrada coberta de neve vista de dentro de um BMW","طريق شتوي من داخل سيارة بي إم دبليو","BMWの運転席から見た雪道","从宝马驾驶座望向冬日赛道"],
+  "Подготовка трассы…": ["Preparing the course…","Strecke wird vorbereitet…","Préparation du parcours…","Preparando el recorrido…","Preparando a pista…","جارٍ تجهيز المسار…","コースを準備中…","正在准备赛道…"],
+  "Не удалось запустить 3D. Открой файл в Chrome с аппаратным ускорением WebGL 2.": ["Couldn’t start the 3D view. Open the file in Chrome with hardware acceleration enabled for WebGL 2.","Die 3D-Ansicht konnte nicht gestartet werden. Öffne die Datei in Chrome mit aktivierter Hardwarebeschleunigung für WebGL 2.","Impossible de lancer la 3D. Ouvrez le fichier dans Chrome avec l’accélération matérielle activée pour WebGL 2.","No se pudo iniciar la vista 3D. Abre el archivo en Chrome con la aceleración de hardware activada para WebGL 2.","Não foi possível iniciar a visualização 3D. Abra o arquivo no Chrome com a aceleração de hardware ativada para WebGL 2.","تعذّر تشغيل العرض ثلاثي الأبعاد. افتح الملف في Chrome بعد تفعيل تسريع الأجهزة لدعم WebGL 2.","3D表示を開始できませんでした。Chrome で WebGL 2 のハードウェア アクセラレーションを有効にしてファイルを開いてください。","无法启动 3D 画面。请在 Chrome 中启用 WebGL 2 硬件加速后打开文件。"],
+  "На весь экран": ["Full screen","Vollbild","Plein écran","Pantalla completa","Tela cheia","ملء الشاشة","全画面","全屏"],
+  "В окно": ["Exit full screen","Fenstermodus","Mode fenêtré","Modo ventana","Modo janela","وضع النافذة","全画面を終了","退出全屏"],
+  "В окне": ["Windowed","Fenstermodus","Mode fenêtré","Modo ventana","Modo janela","وضع النافذة","ウィンドウ表示","窗口模式"],
+  "Выйти из полного экрана": ["Exit full screen","Vollbild beenden","Quitter le plein écran","Salir de pantalla completa","Sair da tela cheia","الخروج من وضع ملء الشاشة","全画面表示を終了","退出全屏模式"],
+  "Настройки": ["Settings","Einstellungen","Paramètres","Ajustes","Configurações","الإعدادات","設定","设置"],
+  "Пауза": ["Pause","Pause","Pause","Pausa","Pausa","إيقاف مؤقت","ポーズ","暂停"],
+  "Продолжить": ["Resume","Fortsetzen","Reprendre","Continuar","Continuar","متابعة","再開","继续"],
+  "Назад": ["Back","Zurück","Retour","Volver","Voltar","رجوع","戻る","返回"],
+  "Закрыть": ["Close","Schließen","Fermer","Cerrar","Fechar","إغلاق","閉じる","关闭"],
+  "Настройки заезда": ["Race settings","Renneinstellungen","Paramètres de course","Ajustes de carrera","Configurações da corrida","إعدادات السباق","レース設定","比赛设置"],
+  "Масштаб рендера": ["Render scale","Renderskalierung","Échelle de rendu","Escala de renderizado","Escala de renderização","مقياس التصيير","レンダースケール","渲染比例"],
+  "Лимит FPS": ["FPS limit","FPS-Limit","Limite de FPS","Límite de FPS","Limite de FPS","حدّ معدل الإطارات","FPS上限","帧率上限"],
+  "Без лимита": ["Unlimited","Unbegrenzt","Illimité","Sin límite","Sem limite","بلا حد","無制限","不限"],
+  "Сглаживание салона": ["Cockpit anti-aliasing","Kantenglättung im Cockpit","Anticrénelage de l’habitacle","Suavizado del habitáculo","Suavização na cabine","تنعيم حواف المقصورة","車内のアンチエイリアス","车内抗锯齿"],
+  "Выкл.": ["Off","Aus","Non","No","Não","معطّل","オフ","关"],
+  "Вкл.": ["On","Ein","Oui","Sí","Sim","مفعّل","オン","开"],
+  "Недоступно на этой видеокарте": ["Not supported by this graphics card","Diese Grafikkarte unterstützt die Option nicht","Option non prise en charge par cette carte graphique","Esta tarjeta gráfica no admite esta opción","Esta placa de vídeo não oferece suporte a esta opção","بطاقة الرسومات لا تدعم هذا الخيار","このグラフィックカードでは利用できません","当前显卡不支持此选项"],
+  "Управление": ["Controls","Steuerung","Commandes","Controles","Controles","التحكم","操作方法","操作"],
+  "Звук": ["Audio","Ton","Son","Sonido","Áudio","الصوت","サウンド","音效"],
+  "Посадка и объектив": ["Seat and lens","Sitz und Objektiv","Siège et objectif","Asiento y objetivo","Banco e lente","المقعد والعدسة","シートとレンズ","座椅与镜头"],
+  "Интерфейс": ["HUD","Anzeige","Interface","Interfaz","Interface","واجهة اللعب","HUD","行车信息"],
+  "Меню": ["Menu","Menü","Menu","Menú","Menu","القائمة","メニュー","菜单"],
+  "Вернуться к выбору заезда": ["Back to race selection","Zurück zur Rennauswahl","Retour au choix de la course","Volver a la selección de carrera","Voltar à seleção de corrida","العودة إلى اختيار السباق","レース選択に戻る","返回比赛选择"],
+  "Газ и тормоз": ["Throttle and brake","Gas und Bremse","Accélérer et freiner","Acelerar y frenar","Acelerar e frear","التسارع والفرملة","アクセルとブレーキ","油门与刹车"],
+  "Руль": ["Steer","Lenken","Direction","Girar","Virar","التوجيه","ステアリング","转向"],
+  "Ручник": ["Handbrake","Handbremse","Frein à main","Freno de mano","Freio de mão","فرامل اليد","サイドブレーキ","手刹"],
+  "Пробел": ["Space","Leertaste","Espace","Espacio","Espaço","مفتاح المسافة","スペース","空格键"],
+  "Обзор": ["Look around","Umsehen","Regarder autour de soi","Mirar alrededor","Olhar ao redor","النظر حولك","視点移動","环顾四周"],
+  "Потянуть мышью": ["Drag with the mouse","Mit der Maus ziehen","Glisser avec la souris","Arrastrar con el ratón","Arrastar com o mouse","السحب بالماوس","マウスでドラッグ","拖动鼠标"],
+  "Дворники": ["Wipers","Scheibenwischer","Essuie-glaces","Limpiaparabrisas","Limpador de para-brisa","مسّاحات الزجاج","ワイパー","雨刷"],
+  "Запись заезда": ["Record run","Fahrt aufnehmen","Enregistrer la course","Grabación de la carrera","Gravação da corrida","تسجيل السباق","走行録画","比赛录像"],
+  "Повтор поворота": ["Retry corner","Kurve wiederholen","Reprendre le virage","Repetir curva","Repetir curva","إعادة المنعطف","コーナーをやり直す","重试弯道"],
+  "На старт": ["Restart","Neustart","Recommencer","Volver a la salida","Voltar à largada","العودة إلى البداية","スタートに戻る","回到起点"],
+  "Геймпад": ["Controller","Gamepad","Manette","Mando","Controle","يد التحكم","コントローラー","手柄"],
+  "Стик": ["Left stick","Linker Stick","Stick gauche","Palanca izquierda","Analógico esquerdo","العصا اليسرى","左スティック","左摇杆"],
+  "Убрать интерфейс": ["Hide HUD","Anzeige ausblenden","Masquer l’interface","Ocultar interfaz","Ocultar interface","إخفاء واجهة اللعب","HUDを非表示","隐藏行车信息"],
+  "Включить звук": ["Unmute","Ton einschalten","Activer le son","Activar sonido","Ativar som","تشغيل الصوت","消音を解除","开启声音"],
+  "Выключить звук": ["Mute","Ton ausschalten","Couper le son","Silenciar","Silenciar","كتم الصوت","消音","静音"],
+  "Звук недоступен в этом браузере": ["Audio is unavailable in this browser","Ton ist in diesem Browser nicht verfügbar","Le son est indisponible dans ce navigateur","El sonido no está disponible en este navegador","O áudio não está disponível neste navegador","الصوت غير متاح في هذا المتصفح","このブラウザでは音声を再生できません","此浏览器无法播放声音"],
+  "Общая громкость": ["Master volume","Gesamtlautstärke","Volume général","Volumen general","Volume geral","مستوى الصوت العام","全体音量","主音量"],
+  "Колёса и снег": ["Tyres and snow","Reifen und Schnee","Pneus et neige","Neumáticos y nieve","Pneus e neve","الإطارات والثلج","タイヤと雪","轮胎与积雪"],
+  "Мотор": ["Engine","Motor","Moteur","Motor","Motor","المحرّك","エンジン","发动机"],
+  "Выхлоп": ["Exhaust","Auspuff","Échappement","Escape","Escapamento","العادم","排気音","排气声"],
+  "Двойной щелчок для сброса": ["Double-click to reset","Doppelklick zum Zurücksetzen","Double-cliquez pour réinitialiser","Doble clic para restablecer","Clique duas vezes para redefinir","انقر مرتين لإعادة الضبط","ダブルクリックでリセット","双击重置"],
+  "Вернуться в меню паузы": ["Back to pause menu","Zurück zum Pausenmenü","Retour au menu de pause","Volver al menú de pausa","Voltar ao menu de pausa","العودة إلى قائمة الإيقاف المؤقت","ポーズメニューに戻る","返回暂停菜单"],
+  "Режим настройки объектива": ["Lens settings","Objektiveinstellungen","Réglages de l’objectif","Ajustes del objetivo","Ajustes da lente","إعدادات العدسة","レンズ設定","镜头设置"],
+  "Посадка": ["Seat","Sitz","Siège","Asiento","Banco","المقعد","シート","座椅"],
+  "На скорости": ["At speed","Während der Fahrt","À grande vitesse","En marcha","Em movimento","عند السرعة العالية","高速走行時","高速行驶"],
+  "Фокусное расстояние": ["Focal length","Brennweite","Focale","Distancia focal","Distância focal","البعد البؤري","焦点距離","焦距"],
+  "Эквивалент для кадра шириной 36 мм": ["Equivalent for a 36 mm wide frame","Umgerechnet auf 36 mm Bildbreite","Équivalent pour une image de 36 mm de large","Equivalente para un fotograma de 36 mm de ancho","Equivalente para um quadro de 36 mm de largura","ما يعادله في إطار بعرض 36 مم","画面幅36 mm換算","按 36 毫米画幅宽度换算"],
+  "Влево / вправо": ["Left / right","Links / rechts","Gauche / droite","Izquierda / derecha","Esquerda / direita","يسار / يمين","左 / 右","左 / 右"],
+  "Ниже / выше": ["Lower / higher","Tiefer / höher","Plus bas / plus haut","Más bajo / más alto","Mais baixo / mais alto","لأسفل / لأعلى","下 / 上","低 / 高"],
+  "Назад / вперёд": ["Back / forward","Zurück / vor","Reculer / avancer","Atrás / adelante","Para trás / para a frente","للخلف / للأمام","後ろ / 前","后 / 前"],
+  "Наклон взгляда": ["View tilt","Blickneigung","Inclinaison du regard","Inclinación de la vista","Inclinação da visão","ميل النظر","視線の傾き","视线俯仰角"],
+  "Наклон взгляда, положительные значения вверх": ["View tilt, positive values tilt up","Blickneigung, positive Werte richten den Blick nach oben","Inclinaison du regard, les valeurs positives relèvent la vue","Inclinación de la vista, los valores positivos apuntan hacia arriba","Inclinação da visão, valores positivos elevam o olhar","ميل النظر، القيم الموجبة ترفع زاوية النظر","視線の傾き。正の値で上を向きます","视线俯仰角，正值表示向上看"],
+  "Расширение кадра": ["Widen field of view","Sichtfeld erweitern","Élargir le champ de vision","Ampliar campo de visión","Ampliar campo de visão","توسيع مجال الرؤية","視野を広げる","扩大视野"],
+  "Начало": ["Starts at","Beginn bei","Début à","Inicio","Início","سرعة البدء","開始速度","起始速度"],
+  "Полное расширение": ["Full width at","Maximales Sichtfeld ab","Champ maximal à","Amplitud máxima","Campo máximo","سرعة الاتساع الكامل","最大視野に達する速度","视野最宽时的速度"],
+  "Конечное фокусное": ["Final focal length","Endbrennweite","Focale finale","Distancia focal final","Distância focal final","البعد البؤري النهائي","最終焦点距離","最终焦距"],
+  "Предпросмотр": ["Preview","Vorschau","Aperçu","Vista previa","Prévia","معاينة","プレビュー","预览"],
+  "В кадре сейчас": ["Current focal length","Aktuelle Brennweite","Focale actuelle","Distancia focal actual","Distância focal atual","البعد البؤري الحالي","現在の焦点距離","当前焦距"],
+  "Сбросить": ["Reset","Zurücksetzen","Réinitialiser","Restablecer","Redefinir","إعادة الضبط","リセット","重置"],
+  "Готово": ["Done","Fertig","Terminé","Listo","Concluir","تم","完了","完成"],
+  "Сбросить расширение на скорости": ["Reset speed-based view widening","Tempoabhängige Sichtfelderweiterung zurücksetzen","Réinitialiser l’élargissement du champ de vision en fonction de la vitesse","Restablecer la ampliación del campo de visión según la velocidad","Redefinir a ampliação do campo de visão com a velocidade","إعادة ضبط اتساع مجال الرؤية مع السرعة","速度に応じた視野の変化をリセット","重置随车速扩大的视野"],
+  "Сбросить посадку и базовый объектив": ["Reset seat and base focal length","Sitz und Grundbrennweite zurücksetzen","Réinitialiser le siège et la focale de base","Restablecer el asiento y la distancia focal inicial","Redefinir o banco e a distância focal inicial","إعادة ضبط المقعد والبعد البؤري الأساسي","シート位置と基本焦点距離をリセット","重置座椅位置与初始焦距"],
+  "14 мм — самый широкий угол. Увеличь базовое фокусное во вкладке «Посадка».": ["14 mm is the widest angle. Increase the base focal length in the Seat tab.","14 mm ist der weiteste Bildwinkel. Erhöhe die Brennweite unter „Sitz“.","À 14 mm, le champ est déjà maximal. Augmentez la focale dans l’onglet « Siège ».","14 mm es el ángulo más amplio. Aumenta la distancia focal en la pestaña «Asiento».","Com 14 mm, o ângulo já é o mais amplo. Aumente a distância focal na aba “Banco”.","عند 14 مم تكون الرؤية في أوسع نطاق. زِد البعد البؤري في تبويب «المقعد».","14 mmで最も広い画角になります。「シート」タブで焦点距離を長くしてください。","14 毫米已是最广视角。请在“座椅”选项卡中增大初始焦距。"],
+  "От {0} до {1}. Меньше миллиметров — шире кадр.": ["{0} to {1}. A shorter focal length gives a wider view.","Von {0} bis {1}. Je kürzer die Brennweite, desto weiter der Blick.","De {0} à {1}. Plus la focale est courte, plus le champ est large.","De {0} a {1}. A menor distancia focal, mayor campo de visión.","De {0} a {1}. Quanto menor a distância focal, mais amplo o campo de visão.","من {0} إلى {1}. كلما قصر البعد البؤري اتسع مجال الرؤية.","{0}から{1}まで。焦点距離が短いほど視野が広がります。","从{0}到{1}。焦距越短，视野越宽。"],
+  "Для полного погружения включите музыку,|под которую хочется ехать всю ночь.": ["For the full experience, put on a song|that makes you want to drive all night.","Leg die Musik auf, zu der du am liebsten|die ganze Nacht fahren würdest.","Choisissez une musique qui vous donne envie|de rouler jusqu’au bout de la nuit.","Para entrar en ambiente, pon música|que te dé ganas de conducir toda la noche.","Para entrar no clima, coloque uma música|que dê vontade de dirigir a noite toda.","لتنسجم مع الطريق، شغّل موسيقى|تجعلك ترغب في القيادة طوال الليل.","朝まで走り続けたくなる曲をかけて、|夜のドライブに浸ってみてください。","放一首让你想开车到天亮的歌，|尽情享受这段夜路。"],
+  "Если игра тормозит, уменьшите в настройках|масштаб рендера и уровень сглаживания.": ["If the game stutters, lower the render scale|and anti-aliasing level in Settings.","Wenn das Spiel ruckelt, reduziere in den Einstellungen|die Renderskalierung und die Kantenglättung.","En cas de saccades, réduisez l’échelle de rendu|et l’anticrénelage dans les paramètres.","Si el juego va a tirones, reduce la escala de renderizado|y el suavizado en los ajustes.","Se o jogo travar, reduza a escala de renderização|e a suavização nas configurações.","إذا تقطّعت الصورة، خفّض مقياس التصيير|ومستوى تنعيم الحواف من الإعدادات.","動きがカクつく場合は、設定でレンダースケールと|アンチエイリアスのレベルを下げてください。","如果游戏卡顿，请在设置中调低|渲染比例和抗锯齿等级。"]
+};
+
+// Source labels are Russian. Translation order: en, de, fr, es, pt-BR, ar, ja, zh-Hans.
+// Distances include their units. The caller supplies formatted time and numeric values.
+const raceText={
+ 'м':['m','m','m','m','m','م','m','米'],
+ 'км':['km','km','km','km','km','كم','km','公里'],
+ 'км/ч':['km/h','km/h','km/h','km/h','km/h','كم/س','km/h','公里/时'],
+ 'мм':['mm','mm','mm','mm','mm','مم','mm','毫米'],
+ 'см':['cm','cm','cm','cm','cm','سم','cm','厘米'],
+ 'До следующего километра':['To the next kilometre','Bis zum nächsten Kilometer','Jusqu’au prochain kilomètre','Hasta el próximo kilómetro','Até o próximo quilômetro','حتى الكيلومتر التالي','次のキロ地点まで','距下一个整公里点'],
+ 'FPS · старт {0}   /   последняя секунда {1}':['FPS · Start {0}   /   Last second {1}','FPS · Start {0}   /   Letzte Sekunde {1}','FPS · Départ {0}   /   Dernière seconde {1}','FPS · Inicio {0}   /   Último segundo {1}','FPS · Largada {0}   /   Último segundo {1}','إطار/ث · البداية {0}   /   آخر ثانية {1}','FPS · スタート時 {0}   /   直近1秒 {1}','帧率 · 起步 {0}   /   最近一秒 {1}'],
+ 'Минимум за секунду · {0} FPS на {1} · {2} · кадров дольше 50 мс — {3}':[
+   'Lowest 1 s average · {0} FPS at {1} · {2} · Frames over 50 ms — {3}',
+   'Niedrigster 1-s-Schnitt · {0} FPS bei {1} · {2} · Frames über 50 ms — {3}',
+   'Moyenne min. sur 1 s · {0} FPS à {1} · {2} · Images de plus de 50 ms — {3}',
+   'Media mínima en 1 s · {0} FPS en {1} · {2} · Fotogramas de más de 50 ms — {3}',
+   'Média mínima em 1 s · {0} FPS em {1} · {2} · Quadros acima de 50 ms — {3}',
+   'أدنى متوسط لثانية واحدة · {0} إطار/ث عند {1} · {2} · إطارات تجاوزت 50 مللي ثانية — {3}',
+   '1秒平均の最低値 · {0} FPS（{1}地点） · {2} · 50ミリ秒超のフレーム数 {3}',
+   '最低秒均帧率 · {0} FPS（{1}处） · {2} · 超过50毫秒的帧数 {3}'
+ ],
+ 'На дистанцию':['Distance challenge','Distanzfahrt','Défi distance','Reto de distancia','Desafio de distância','تحدي المسافة','距離チャレンジ','距离挑战'],
+ 'На время':['Time trial','Zeitfahren','Contre-la-montre','Contrarreloj','Contra o relógio','سباق ضد الساعة','タイムアタック','计时赛'],
+ 'Лучшее {0}':['Best {0}','Bestzeit {0}','Meilleur temps {0}','Mejor tiempo {0}','Melhor tempo {0}','أفضل وقت {0}','ベスト {0}','最佳用时 {0}'],
+ 'Тренировка':['Practice','Training','Entraînement','Práctica','Treino','تدريب','練習','练习'],
+ 'Тренировка · без рекорда':['Practice · No records saved','Training · Ohne Wertung','Entraînement · Sans record','Práctica · Sin récord','Treino · Sem recorde','تدريب · بلا أرقام قياسية','練習 · 記録対象外','练习 · 不计入纪录'],
+ 'Новый рекорд':['New record','Neuer Rekord','Nouveau record','Nuevo récord','Novo recorde','رقم قياسي جديد','新記録','新纪录'],
+ 'Рекорд {0}':['Best {0}','Rekord {0}','Record {0}','Récord {0}','Recorde {0}','الرقم القياسي {0}','ベスト {0}','最佳纪录 {0}'],
+ 'Пройдено {0}':['Distance {0}','Gefahren {0}','Distance parcourue {0}','Distancia recorrida {0}','Distância percorrida {0}','المسافة المقطوعة {0}','走行距離 {0}','已行驶 {0}'],
+ 'Пройдено {0} из {1}':['Distance {0} of {1}','Gefahren {0} von {1}','Distance parcourue {0} sur {1}','Distancia recorrida {0} de {1}','Distância percorrida {0} de {1}','المسافة المقطوعة {0} من {1}','走行距離 {0} / {1}','已行驶 {0} / {1}'],
+ 'Тренировка завершена':['Practice complete','Training beendet','Entraînement terminé','Práctica completada','Treino concluído','انتهى التدريب','練習終了','练习结束'],
+ 'Лучшее время':['Best time','Bestzeit','Meilleur temps','Mejor tiempo','Melhor tempo','أفضل وقت','ベストタイム','最佳用时'],
+ 'Финиш':['Finish','Ziel','Arrivée','Meta','Chegada','النهاية','ゴール','终点'],
+ 'Отрезок {0}':['Section {0}','Abschnitt {0}','Tronçon {0}','Tramo {0}','Trecho {0}','طول المقطع {0}','区間 {0}','路段 {0}'],
+ 'Занос {0}':['Drift {0}','Drift {0}','Drift de {0}','Derrape de {0}','Drift de {0}','انجراف لمسافة {0}','ドリフト {0}','漂移 {0}'],
+ 'Без длинного заноса':['No long drifts','Keine langen Drifts','Aucun drift prolongé','Sin derrapes largos','Sem drifts longos','لا انجرافات طويلة','ロングドリフトなし','无长距离漂移'],
+ 'Угол до {0}°':['Max angle {0}°','Max. Winkel {0}°','Angle max. {0}°','Ángulo máx. {0}°','Ângulo máx. {0}°','أقصى زاوية {0}°','最大角度 {0}°','最大角度 {0}°'],
+ 'Ещё заезд':['Race again','Noch mal','Rejouer','Otra carrera','Correr de novo','سباق آخر','もう一度','再跑一次'],
+ 'Удар в дерево':['Hit a tree','Baum getroffen','Choc contre un arbre','Choque contra un árbol','Batida em árvore','اصطدام بشجرة','木に衝突','撞树'],
+ 'Повторить поворот':['Retry corner','Kurve wiederholen','Reprendre le virage','Repetir curva','Repetir curva','إعادة المنعطف','コーナーをやり直す','重试弯道'],
+ 'Полный экран недоступен в этом окне':['Full screen is unavailable in this window','Vollbild ist in diesem Fenster nicht verfügbar','Le plein écran est indisponible dans cette fenêtre','La pantalla completa no está disponible en esta ventana','A tela cheia não está disponível nesta janela','وضع ملء الشاشة غير متاح في هذه النافذة','このウィンドウでは全画面表示を利用できません','此窗口不支持全屏'],
+ 'Тренировка · Разгон с хода · W для газа':['Practice · Rolling start · W to accelerate','Training · Fliegender Start · W zum Beschleunigen','Entraînement · Départ lancé · W pour accélérer','Práctica · Salida lanzada · W para acelerar','Treino · Largada em movimento · W para acelerar','تدريب · انطلاق أثناء الحركة · W للتسارع','練習 · ローリングスタート · Wで加速','练习 · 行进间起步 · 按 W 加速'],
+ 'Розовые фонари':['Pink streetlights','Rosa Laternen','Lampadaires roses','Farolas rosas','Postes de luz rosa','مصابيح وردية','ピンクの街灯','粉色路灯'],
+ 'Два фонаря':['Two streetlights','Zwei Laternen','Deux lampadaires','Dos farolas','Dois postes de luz','مصباحان','二つの街灯','两盏路灯'],
+ 'Затяжной подъём':['Long climb','Langer Anstieg','Longue montée','Subida larga','Subida longa','صعود طويل','長い上り坂','长上坡'],
+ 'Просвет в лесу':['Forest clearing','Waldlichtung','Clairière','Claro del bosque','Clareira na mata','فسحة في الغابة','森の空き地','林间空地'],
+ 'Узкая прямая':['Narrow straight','Schmale Gerade','Ligne droite étroite','Recta estrecha','Reta estreita','طريق مستقيم ضيق','狭い直線','狭窄直道'],
+ 'Широкая прямая':['Wide straight','Breite Gerade','Ligne droite large','Recta ancha','Reta larga','طريق مستقيم واسع','広い直線','宽阔直道'],
+ 'Тренировка · {0} · N для смены':['Practice · {0} · N for next section','Training · {0} · N für nächsten Abschnitt','Entraînement · {0} · N pour changer','Práctica · {0} · N para cambiar','Treino · {0} · N para mudar','تدريب · {0} · N للمقطع التالي','練習 · {0} · Nで次の区間へ','练习 · {0} · 按 N 切换路段'],
+ 'Вправо':['Right','Rechts','Droite','Derecha','Direita','يمين','右','右转'],
+ 'Влево':['Left','Links','Gauche','Izquierda','Esquerda','يسار','左','左转'],
+ 'Задний ход':['Reverse','Rückwärts','Marche arrière','Marcha atrás','Marcha à ré','رجوع','バック','倒车'],
+ 'W · вперёд':['W · Forward','W · Vorwärts','W · Avancer','W · Avanzar','W · Avançar','W · للأمام','W · 前進','W · 前进'],
+ 'S · задний ход':['S · Reverse','S · Rückwärts','S · Reculer','S · Retroceder','S · Ré','S · للخلف','S · バック','S · 倒车'],
+ 'Занос':['Drift','Drift','Drift','Derrape','Drift','انجراف','ドリフト','漂移'],
+ 'W · газ':['W · Accelerate','W · Gas','W · Accélérer','W · Acelerar','W · Acelerar','W · تسارع','W · 加速','W · 加速'],
+ 'Без помощи':['Assists off','Ohne Hilfen','Sans assistance','Sin ayudas','Sem assistência','بلا مساعدة','アシストなし','辅助关闭'],
+ 'Сначала заверши запись клавишей V':['Stop recording with V first','Beende zuerst die Aufnahme mit V','Appuie d’abord sur V pour arrêter l’enregistrement','Pulsa V para detener la grabación primero','Primeiro, pressione V para encerrar a gravação','اضغط على V أولًا لإنهاء التسجيل','先にVで録画を終了してください','请先按 V 结束录制'],
+ 'Записать заезд':['Record run','Fahrt aufnehmen','Enregistrer la course','Grabar carrera','Gravar corrida','تسجيل السباق','走行を録画','录制比赛'],
+ 'Отменить запись':['Cancel recording','Aufnahme abbrechen','Annuler l’enregistrement','Cancelar grabación','Cancelar gravação','إلغاء التسجيل','録画をキャンセル','取消录制'],
+ 'Завершить запись':['Stop recording','Aufnahme beenden','Arrêter l’enregistrement','Detener grabación','Encerrar gravação','إنهاء التسجيل','録画を終了','结束录制'],
+ 'Жду старта':['Waiting for start','Warte auf Start','En attente du départ','Esperando la salida','Aguardando a largada','بانتظار الانطلاق','スタート待ち','等待起步'],
+ 'Стоп':['Stop','Stopp','Arrêter','Detener','Parar','إيقاف','停止','停止'],
+ 'Экспорт заезда':['Export run','Fahrt exportieren','Exporter la course','Exportar carrera','Exportar corrida','تصدير السباق','走行動画を書き出す','导出比赛录像'],
+ 'Скачать MP4':['Download MP4','MP4 herunterladen','Télécharger le MP4','Descargar MP4','Baixar MP4','تنزيل MP4','MP4をダウンロード','下载 MP4'],
+ 'Повторить экспорт':['Retry export','Erneut exportieren','Relancer l’export','Volver a exportar','Exportar de novo','إعادة التصدير','再度書き出す','重新导出'],
+ 'Последний MP4':['Latest MP4','Letzte MP4-Datei','Dernier MP4','Último MP4','Último MP4','آخر ملف MP4','直近のMP4','最近的 MP4'],
+ 'Экспорт недоступен':['Export unavailable','Export nicht verfügbar','Export indisponible','Exportación no disponible','Exportação indisponível','التصدير غير متاح','書き出し不可','无法导出'],
+ 'Открой этот файл в Chrome на компьютере с поддержкой кодирования H.264 и AAC.':[
+   'Open this file in Chrome on a computer that supports H.264 and AAC encoding.',
+   'Öffne diese Datei in Chrome auf einem Computer, der H.264 und AAC kodieren kann.',
+   'Ouvre ce fichier dans Chrome sur un ordinateur qui prend en charge l’encodage H.264 et AAC.',
+   'Abre este archivo en Chrome en un equipo compatible con la codificación H.264 y AAC.',
+   'Abra este arquivo no Chrome em um computador com suporte à codificação H.264 e AAC.',
+   'افتح هذا الملف في Chrome على كمبيوتر يدعم الترميز بصيغتي H.264 وAAC.',
+   'H.264とAACのエンコードに対応したパソコンで、このファイルをChromeで開いてください。',
+   '请在支持 H.264 和 AAC 编码的电脑上用 Chrome 打开此文件。'
+ ],
+ 'Запись начнётся со стартом · V для отмены':['Recording starts when you set off · V to cancel','Aufnahme ab dem Start · V zum Abbrechen','Enregistrement dès le départ · V pour annuler','La grabación empezará al salir · V para cancelar','Gravação a partir da largada · V para cancelar','يبدأ التسجيل عند الانطلاق · V للإلغاء','発進と同時に録画開始 · Vでキャンセル','起步时开始录制 · 按 V 取消'],
+ 'Запись · V для завершения':['Recording · V to stop','Aufnahme läuft · V zum Beenden','Enregistrement · V pour arrêter','Grabando · V para detener','Gravando · V para encerrar','جارٍ التسجيل · V للإنهاء','録画中 · Vで終了','录制中 · 按 V 结束'],
+ 'Запись отменена':['Recording cancelled','Aufnahme abgebrochen','Enregistrement annulé','Grabación cancelada','Gravação cancelada','أُلغي التسجيل','録画をキャンセルしました','已取消录制'],
+ 'Отменяем…':['Cancelling…','Abbruch läuft…','Annulation…','Cancelando…','Cancelando…','جارٍ الإلغاء…','キャンセル中…','正在取消…'],
+ 'Заезд готов':['Video ready','Video fertig','Vidéo prête','Vídeo listo','Vídeo pronto','الفيديو جاهز','動画が完成しました','视频已生成'],
+ 'Подготовка видео':['Preparing video','Video wird vorbereitet','Préparation de la vidéo','Preparando el vídeo','Preparando o vídeo','جارٍ تحضير الفيديو','動画を準備中','正在准备视频'],
+ 'Заезд {0} · Без интерфейса и пауз':['Run {0} · No HUD or pauses','Fahrt {0} · Ohne HUD und Pausen','Course de {0} · Sans interface ni pauses','Carrera de {0} · Sin interfaz ni pausas','Corrida de {0} · Sem interface nem pausas','مدة السباق {0} · دون واجهة أو توقفات','走行時間 {0} · UIと一時停止を除く','行驶时长 {0} · 不含界面和暂停时段'],
+ 'Отменить':['Cancel','Abbrechen','Annuler','Cancelar','Cancelar','إلغاء','キャンセル','取消'],
+ 'Сборка MP4':['Finalising MP4','MP4 wird erstellt','Finalisation du MP4','Generando MP4','Gerando MP4','جارٍ إنشاء ملف MP4','MP4を作成中','正在生成 MP4'],
+ 'Экспорт · {0}%':['Exporting · {0}%','Export · {0}%','Export · {0} %','Exportando · {0} %','Exportando · {0}%','جارٍ التصدير · {0}%','書き出し中 · {0}%','正在导出 · {0}%'],
+ '{0} из {1} · Оставь вкладку открытой':['{0} of {1} · Keep this tab open','{0} von {1} · Lass diesen Tab geöffnet','{0} sur {1} · Laisse cet onglet ouvert','{0} de {1} · Mantén esta pestaña abierta','{0} de {1} · Mantenha esta aba aberta','{0} من {1} · أبقِ علامة التبويب مفتوحة','{0} / {1} · このタブを閉じないでください','{0} / {1} · 请勿关闭此标签页'],
+ '{0} · {1} МБ · Стерео · Без интерфейса':['{0} · {1} MB · Stereo · No HUD','{0} · {1} MB · Stereo · Ohne HUD','{0} · {1} Mo · Stéréo · Sans interface','{0} · {1} MB · Estéreo · Sin interfaz','{0} · {1} MB · Estéreo · Sem interface','{0} · {1} ميغابايت · ستيريو · دون واجهة','{0} · {1} MB · ステレオ · UIなし','{0} · {1} MB · 立体声 · 无界面'],
+ 'Экспорт остановлен':['Export stopped','Export gestoppt','Export interrompu','Exportación detenida','Exportação interrompida','توقّف التصدير','書き出しを中止しました','导出已停止'],
+ 'Не удалось собрать видео':['Couldn’t create video','Video konnte nicht erstellt werden','Impossible de créer la vidéo','No se pudo crear el vídeo','Não foi possível gerar o vídeo','تعذّر إنشاء الفيديو','動画を作成できませんでした','视频生成失败'],
+ 'Заезд сохранён до следующей записи или закрытия вкладки. Можно повторить экспорт.':[
+   'You can retry the export until you start a new recording or close this tab.',
+   'Du kannst den Export wiederholen, bis du eine neue Aufnahme startest oder diesen Tab schließt.',
+   'Tu peux relancer l’export tant que tu ne démarres pas un autre enregistrement et que tu gardes cet onglet ouvert.',
+   'Puedes volver a exportar la carrera hasta que inicies otra grabación o cierres esta pestaña.',
+   'Você pode repetir a exportação até iniciar outra gravação ou fechar esta aba.',
+   'يمكنك إعادة تصدير السباق ما لم تبدأ تسجيلًا جديدًا أو تغلق علامة التبويب هذه.',
+   '次の録画を始めるか、このタブを閉じるまでは、もう一度書き出せます。',
+   '在开始下次录制或关闭此标签页之前，你可以重新导出本次录像。'
+ ],
+ '30 кадров/с':['30 fps','30 fps','30 i/s','30 fps','30 fps','30 إطارًا/ث','30 fps','30 帧/秒'],
+ 'Стерео':['Stereo','Stereo','Stéréo','Estéreo','Estéreo','ستيريو','ステレオ','立体声']
+};
+
+const driverText={
+ "Откуда ты?":["Where are you from?","Woher kommst du?","Tu viens d’où ?","¿De dónde eres?","De onde você é?","من أين أنت؟","どこから来たの？","你来自哪里？"],
+ "Выбери страну. Её флаг появится рядом с именем в таблице рекордов.":["Choose a country. Its flag will appear beside your name on the leaderboard.","Wähle ein Land aus. In der Bestenliste erscheint seine Flagge neben deinem Namen.","Choisis un pays. Son drapeau figurera à côté de ton nom dans le classement.","Elige un país. Su bandera aparecerá junto a tu nombre en la clasificación.","Escolha um país. A bandeira aparecerá ao lado do seu nome no ranking.","اختر بلدًا ليظهر علمه بجانب اسمك في لوحة الترتيب.","国を選ぶと、ランキングの名前の横に国旗が表示されます。","选择国家后，排行榜会在你的名字旁显示国旗。"],
+ "Выбери страну":["Choose a country","Land auswählen","Choisis un pays","Elige un país","Escolha um país","اختر بلدًا","国を選択","选择国家"],
+ "Поиск страны":["Search countries","Land suchen","Rechercher un pays","Buscar país","Buscar país","ابحث عن بلد","国を検索","搜索国家"],
+ "Пропустить":["Skip","Überspringen","Passer","Omitir","Pular","تخطّي","スキップ","跳过"],
+ "Без флага":["No flag","Ohne Flagge","Sans drapeau","Sin bandera","Sem bandeira","بدون علم","国旗なし","不显示国旗"],
+ "Сменить имя или страну":["Change name or country","Name oder Land ändern","Changer de nom ou de pays","Cambiar de nombre o país","Alterar nome ou país","تغيير الاسم أو البلد","名前や国を変更","更改名字或国家"],
+ "Ничего не найдено":["No matches","Keine Treffer","Aucun résultat","Sin resultados","Nenhum resultado","لا توجد نتائج","見つかりませんでした","没有匹配的结果"],
+ "Как тебя называть?":["What should we call you?","Wie sollen wir dich nennen?","Comment on t’appelle ?","¿Cómo te llamamos?","Como podemos te chamar?","بأي اسم نناديك؟","なんて呼べばいい？","怎么称呼你？"],
+ "В таблице рекордов — твоё лучшее время в спринте и максимальная дистанция в бесконечном ралли.":["The leaderboard shows your fastest sprint and how far you’ve driven in a single endless rally.","In der Bestenliste stehen deine schnellste Sprintzeit und deine längste Strecke in der Endlos-Rallye.","Le classement affiche ton meilleur temps en sprint et ta plus longue distance en rallye sans fin.","La clasificación muestra tu mejor tiempo en el esprint y la mayor distancia recorrida en el rally infinito.","O ranking mostra seu melhor tempo no sprint e a maior distância percorrida no rali infinito.","تُظهر لوحة الترتيب أفضل وقت لك في سبرنت وأطول مسافة قطعتها في رالي بلا نهاية.","ランキングにはスプリントのベストタイムと、エンドレスラリーの最長走行距離が記録されます。","排行榜会记录你的短程赛最快用时和无尽拉力赛最远行驶距离。"],
+ "Рекорды хранятся только в этом браузере.":["Records are saved in this browser only.","Rekorde werden nur in diesem Browser gespeichert.","Les records sont enregistrés uniquement dans ce navigateur.","Los récords solo se guardan en este navegador.","Os recordes ficam salvos apenas neste navegador.","تُحفظ الأرقام القياسية في هذا المتصفح فقط.","記録はこのブラウザにのみ保存されます。","成绩仅保存在此浏览器中。"],
+ "Рекорды хранятся до закрытия страницы.":["Records last until you close this page.","Rekorde bleiben erhalten, bis du die Seite schließt.","Les records sont conservés jusqu’à la fermeture de cette page.","Los récords se guardan hasta que cierres la página.","Os recordes ficam disponíveis até você fechar a página.","تبقى الأرقام القياسية حتى تغلق الصفحة.","記録はこのページを閉じるまで残ります。","关闭页面后记录将消失。"],
+ "Сменить имя":["Change name","Namen wechseln","Changer de nom","Cambiar de nombre","Trocar de nome","تغيير الاسم","名前を変更","更改名字"],
+ "Гость":["Guest","Gast","Invité","Invitado","Visitante","ضيف","ゲスト","游客"],
+ "Ехать без имени":["Drive as a guest","Als Gast fahren","Rouler en invité","Jugar sin nombre","Jogar sem nome","القيادة كضيف","ゲストで走る","以游客身份驾驶"],
+ "Имя или ник":["Name or nickname","Name oder Spitzname","Nom ou pseudo","Nombre o apodo","Nome ou apelido","الاسم أو اللقب","名前またはニックネーム","名字或昵称"],
+ "Дальше":["Continue","Weiter","Continuer","Continuar","Continuar","متابعة","次へ","继续"],
+ "Таблица рекордов":["Leaderboard","Bestenliste","Classement","Clasificación","Ranking","لوحة الترتيب","ランキング","排行榜"],
+ "Имя":["Name","Name","Nom","Nombre","Nome","الاسم","名前","名字"],
+ "Время":["Time","Zeit","Temps","Tiempo","Tempo","الوقت","タイム","用时"],
+ "Дистанция":["Distance","Strecke","Distance","Distancia","Distância","المسافة","走行距離","距离"],
+ "Пока нет заездов в ралли.":["No rally records yet.","Noch keine Rallye-Rekorde.","Pas encore de record en rallye.","Aún no hay récords de rally.","Ainda não há recordes no rali.","لا توجد أرقام قياسية للرالي بعد.","ラリーの記録はまだありません。","暂无拉力赛成绩。"],
+ "Пока никто не финишировал в спринте.":["No one has finished a sprint yet.","Noch hat niemand das Sprintziel erreicht.","Personne n’a encore terminé le sprint.","Nadie ha completado el esprint todavía.","Ninguém terminou o sprint ainda.","لم يُنهِ أحد سبرنت بعد.","まだ誰もスプリントを完走していません。","还没有人跑完短程赛。"]
+};
+
+// Each entry follows the column order en, de, fr, es, pt-BR, ar, ja, zh-Hans.
+const padText={
+  "Способ управления": ["Input method","Eingabemethode","Mode de contrôle","Método de control","Método de controle","طريقة التحكم","操作方法","操作方式"],
+  "Клавиатура": ["Keyboard","Tastatur","Clavier","Teclado","Teclado","لوحة المفاتيح","キーボード","键盘"],
+  "Геймпад": ["Controller","Gamepad","Manette","Mando","Controle","يد التحكم","コントローラー","手柄"],
+  "Подключён": ["Connected","Verbunden","Connectée","Conectado","Conectado","متصلة","接続済み","已连接"],
+  "Не подключён": ["Not connected","Nicht verbunden","Non connectée","Sin conectar","Desconectado","غير متصلة","未接続","未连接"],
+  "Нажми любую кнопку на геймпаде": ["Press any button on the controller","Drücke eine beliebige Taste am Gamepad","Appuyez sur une touche de la manette","Pulsa cualquier botón del mando","Pressione qualquer botão do controle","اضغط على أي زر في يد التحكم","コントローラーのいずれかのボタンを押してください","请按手柄上的任意按键"],
+  "Устройство": ["Device","Gerät","Périphérique","Dispositivo","Dispositivo","الجهاز","デバイス","设备"],
+  "Чувствительность руля": ["Steering sensitivity","Lenkempfindlichkeit","Sensibilité de la direction","Sensibilidad de la dirección","Sensibilidade da direção","حساسية التوجيه","ステアリング感度","转向灵敏度"],
+  "Мёртвая зона стика": ["Stick dead zone","Stick-Totzone","Zone morte du stick","Zona muerta de la palanca","Zona morta do analógico","المنطقة الميتة للعصا","スティックのデッドゾーン","摇杆死区"],
+  "Мёртвая зона курков": ["Trigger dead zone","Trigger-Totzone","Zone morte des gâchettes","Zona muerta de los gatillos","Zona morta dos gatilhos","المنطقة الميتة للزنادين","トリガーのデッドゾーン","扳机死区"],
+  "Назначение кнопок": ["Button mapping","Tastenbelegung","Attribution des touches","Asignación de botones","Mapeamento de botões","تعيين الأزرار","ボタン割り当て","按键设置"],
+  "Ручник": ["Handbrake","Handbremse","Frein à main","Freno de mano","Freio de mão","فرامل اليد","サイドブレーキ","手刹"],
+  "Дворники": ["Wipers","Scheibenwischer","Essuie-glaces","Limpiaparabrisas","Limpador de para-brisa","مسّاحات الزجاج","ワイパー","雨刷"],
+  "Пауза": ["Pause","Pause","Pause","Pausa","Pausa","إيقاف مؤقت","ポーズ","暂停"],
+  "Рестарт": ["Restart","Neustart","Recommencer","Reiniciar","Reiniciar","إعادة البدء","リスタート","重新开始"],
+  "Руль": ["Steer","Lenken","Direction","Girar","Virar","التوجيه","ステアリング","转向"],
+  "Газ": ["Throttle","Gas","Accélérer","Acelerar","Acelerar","التسارع","アクセル","油门"],
