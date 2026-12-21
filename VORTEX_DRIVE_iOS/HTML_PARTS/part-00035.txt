@@ -1,0 +1,1000 @@
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      const material = new LineBasicMaterial({ vertexColors: true, toneMapped: false });
+      super(geometry, material);
+      this.type = "GridHelper";
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+  };
+  var PolarGridHelper = class extends LineSegments {
+    /**
+     * Constructs a new polar grid helper.
+     *
+     * @param {number} [radius=10] - The radius of the polar grid. This can be any positive number.
+     * @param {number} [sectors=16] - The number of sectors the grid will be divided into. This can be any positive integer.
+     * @param {number} [rings=8] - The number of rings. This can be any positive integer.
+     * @param {number} [divisions=64] - The number of line segments used for each circle. This can be any positive integer.
+     * @param {number|Color|string} [color1=0x444444] - The first color used for grid elements.
+     * @param {number|Color|string} [color2=0x888888] -  The second color used for grid elements.
+     */
+    constructor(radius = 10, sectors = 16, rings = 8, divisions = 64, color1 = 4473924, color2 = 8947848) {
+      color1 = new Color(color1);
+      color2 = new Color(color2);
+      const vertices = [];
+      const colors = [];
+      if (sectors > 1) {
+        for (let i = 0; i < sectors; i++) {
+          const v = i / sectors * (Math.PI * 2);
+          const x = Math.sin(v) * radius;
+          const z = Math.cos(v) * radius;
+          vertices.push(0, 0, 0);
+          vertices.push(x, 0, z);
+          const color = i & 1 ? color1 : color2;
+          colors.push(color.r, color.g, color.b);
+          colors.push(color.r, color.g, color.b);
+        }
+      }
+      for (let i = 0; i < rings; i++) {
+        const color = i & 1 ? color1 : color2;
+        const r = radius - radius / rings * i;
+        for (let j = 0; j < divisions; j++) {
+          let v = j / divisions * (Math.PI * 2);
+          let x = Math.sin(v) * r;
+          let z = Math.cos(v) * r;
+          vertices.push(x, 0, z);
+          colors.push(color.r, color.g, color.b);
+          v = (j + 1) / divisions * (Math.PI * 2);
+          x = Math.sin(v) * r;
+          z = Math.cos(v) * r;
+          vertices.push(x, 0, z);
+          colors.push(color.r, color.g, color.b);
+        }
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      const material = new LineBasicMaterial({ vertexColors: true, toneMapped: false });
+      super(geometry, material);
+      this.type = "PolarGridHelper";
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+  };
+  var _v1 = /* @__PURE__ */ new Vector3();
+  var _v2 = /* @__PURE__ */ new Vector3();
+  var _v3 = /* @__PURE__ */ new Vector3();
+  var DirectionalLightHelper = class extends Object3D {
+    /**
+     * Constructs a new directional light helper.
+     *
+     * @param {DirectionalLight} light - The light to be visualized.
+     * @param {number} [size=1] - The dimensions of the plane.
+     * @param {number|Color|string} [color] - The helper's color. If not set, the helper will take
+     * the color of the light.
+     */
+    constructor(light, size, color) {
+      super();
+      this.light = light;
+      this.matrix = light.matrixWorld;
+      this.matrixAutoUpdate = false;
+      this.color = color;
+      this.type = "DirectionalLightHelper";
+      if (size === void 0) size = 1;
+      let geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute([
+        -size,
+        size,
+        0,
+        size,
+        size,
+        0,
+        size,
+        -size,
+        0,
+        -size,
+        -size,
+        0,
+        -size,
+        size,
+        0
+      ], 3));
+      const material = new LineBasicMaterial({ fog: false, toneMapped: false });
+      this.lightPlane = new Line(geometry, material);
+      this.add(this.lightPlane);
+      geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute([0, 0, 0, 0, 0, 1], 3));
+      this.targetLine = new Line(geometry, material);
+      this.add(this.targetLine);
+      this.update();
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.lightPlane.geometry.dispose();
+      this.lightPlane.material.dispose();
+      this.targetLine.geometry.dispose();
+      this.targetLine.material.dispose();
+    }
+    /**
+     * Updates the helper to match the position and direction of the
+     * light being visualized.
+     */
+    update() {
+      this.matrixWorldNeedsUpdate = true;
+      this.light.updateWorldMatrix(true, false);
+      this.light.target.updateWorldMatrix(true, false);
+      _v1.setFromMatrixPosition(this.light.matrixWorld);
+      _v2.setFromMatrixPosition(this.light.target.matrixWorld);
+      _v3.subVectors(_v2, _v1);
+      this.lightPlane.lookAt(_v2);
+      if (this.color !== void 0) {
+        this.lightPlane.material.color.set(this.color);
+        this.targetLine.material.color.set(this.color);
+      } else {
+        this.lightPlane.material.color.copy(this.light.color);
+        this.targetLine.material.color.copy(this.light.color);
+      }
+      this.targetLine.lookAt(_v2);
+      this.targetLine.scale.z = _v3.length();
+    }
+  };
+  var _vector = /* @__PURE__ */ new Vector3();
+  var _camera = /* @__PURE__ */ new Camera();
+  var CameraHelper = class extends LineSegments {
+    /**
+     * Constructs a new arrow helper.
+     *
+     * @param {Camera} camera - The camera to visualize.
+     */
+    constructor(camera) {
+      const geometry = new BufferGeometry();
+      const material = new LineBasicMaterial({ color: 16777215, vertexColors: true, toneMapped: false });
+      const vertices = [];
+      const colors = [];
+      const pointMap = {};
+      addLine("n1", "n2");
+      addLine("n2", "n4");
+      addLine("n4", "n3");
+      addLine("n3", "n1");
+      addLine("f1", "f2");
+      addLine("f2", "f4");
+      addLine("f4", "f3");
+      addLine("f3", "f1");
+      addLine("n1", "f1");
+      addLine("n2", "f2");
+      addLine("n3", "f3");
+      addLine("n4", "f4");
+      addLine("p", "n1");
+      addLine("p", "n2");
+      addLine("p", "n3");
+      addLine("p", "n4");
+      addLine("u1", "u2");
+      addLine("u2", "u3");
+      addLine("u3", "u1");
+      addLine("c", "t");
+      addLine("p", "c");
+      addLine("cn1", "cn2");
+      addLine("cn3", "cn4");
+      addLine("cf1", "cf2");
+      addLine("cf3", "cf4");
+      function addLine(a, b) {
+        addPoint(a);
+        addPoint(b);
+      }
+      function addPoint(id) {
+        vertices.push(0, 0, 0);
+        colors.push(0, 0, 0);
+        if (pointMap[id] === void 0) {
+          pointMap[id] = [];
+        }
+        pointMap[id].push(vertices.length / 3 - 1);
+      }
+      geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      super(geometry, material);
+      this.type = "CameraHelper";
+      this.camera = camera;
+      if (this.camera.updateProjectionMatrix) this.camera.updateProjectionMatrix();
+      this.matrix = camera.matrixWorld;
+      this.matrixAutoUpdate = false;
+      this.pointMap = pointMap;
+      this.update();
+      const colorFrustum = new Color(16755200);
+      const colorCone = new Color(16711680);
+      const colorUp = new Color(43775);
+      const colorTarget = new Color(16777215);
+      const colorCross = new Color(3355443);
+      this.setColors(colorFrustum, colorCone, colorUp, colorTarget, colorCross);
+    }
+    /**
+     * Defines the colors of the helper.
+     *
+     * @param {Color} frustum - The frustum line color.
+     * @param {Color} cone - The cone line color.
+     * @param {Color} up - The up line color.
+     * @param {Color} target - The target line color.
+     * @param {Color} cross - The cross line color.
+     * @return {CameraHelper} A reference to this helper.
+     */
+    setColors(frustum, cone, up, target, cross) {
+      const geometry = this.geometry;
+      const colorAttribute = geometry.getAttribute("color");
+      colorAttribute.setXYZ(0, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(1, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(2, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(3, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(4, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(5, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(6, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(7, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(8, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(9, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(10, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(11, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(12, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(13, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(14, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(15, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(16, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(17, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(18, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(19, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(20, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(21, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(22, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(23, frustum.r, frustum.g, frustum.b);
+      colorAttribute.setXYZ(24, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(25, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(26, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(27, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(28, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(29, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(30, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(31, cone.r, cone.g, cone.b);
+      colorAttribute.setXYZ(32, up.r, up.g, up.b);
+      colorAttribute.setXYZ(33, up.r, up.g, up.b);
+      colorAttribute.setXYZ(34, up.r, up.g, up.b);
+      colorAttribute.setXYZ(35, up.r, up.g, up.b);
+      colorAttribute.setXYZ(36, up.r, up.g, up.b);
+      colorAttribute.setXYZ(37, up.r, up.g, up.b);
+      colorAttribute.setXYZ(38, target.r, target.g, target.b);
+      colorAttribute.setXYZ(39, target.r, target.g, target.b);
+      colorAttribute.setXYZ(40, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(41, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(42, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(43, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(44, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(45, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(46, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(47, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(48, cross.r, cross.g, cross.b);
+      colorAttribute.setXYZ(49, cross.r, cross.g, cross.b);
+      colorAttribute.needsUpdate = true;
+      return this;
+    }
+    /**
+     * Updates the helper based on the projection matrix of the camera.
+     */
+    update() {
+      const geometry = this.geometry;
+      const pointMap = this.pointMap;
+      const w = 1, h = 1;
+      let nearZ, farZ;
+      _camera.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
+      if (this.camera.reversedDepth === true) {
+        nearZ = 1;
+        farZ = 0;
+      } else {
+        if (this.camera.coordinateSystem === WebGLCoordinateSystem) {
+          nearZ = -1;
+          farZ = 1;
+        } else if (this.camera.coordinateSystem === WebGPUCoordinateSystem) {
+          nearZ = 0;
+          farZ = 1;
+        } else {
+          throw new Error("THREE.CameraHelper.update(): Invalid coordinate system: " + this.camera.coordinateSystem);
+        }
+      }
+      setPoint("c", pointMap, geometry, _camera, 0, 0, nearZ);
+      setPoint("t", pointMap, geometry, _camera, 0, 0, farZ);
+      setPoint("n1", pointMap, geometry, _camera, -w, -h, nearZ);
+      setPoint("n2", pointMap, geometry, _camera, w, -h, nearZ);
+      setPoint("n3", pointMap, geometry, _camera, -w, h, nearZ);
+      setPoint("n4", pointMap, geometry, _camera, w, h, nearZ);
+      setPoint("f1", pointMap, geometry, _camera, -w, -h, farZ);
+      setPoint("f2", pointMap, geometry, _camera, w, -h, farZ);
+      setPoint("f3", pointMap, geometry, _camera, -w, h, farZ);
+      setPoint("f4", pointMap, geometry, _camera, w, h, farZ);
+      setPoint("u1", pointMap, geometry, _camera, w * 0.7, h * 1.1, nearZ);
+      setPoint("u2", pointMap, geometry, _camera, -w * 0.7, h * 1.1, nearZ);
+      setPoint("u3", pointMap, geometry, _camera, 0, h * 2, nearZ);
+      setPoint("cf1", pointMap, geometry, _camera, -w, 0, farZ);
+      setPoint("cf2", pointMap, geometry, _camera, w, 0, farZ);
+      setPoint("cf3", pointMap, geometry, _camera, 0, -h, farZ);
+      setPoint("cf4", pointMap, geometry, _camera, 0, h, farZ);
+      setPoint("cn1", pointMap, geometry, _camera, -w, 0, nearZ);
+      setPoint("cn2", pointMap, geometry, _camera, w, 0, nearZ);
+      setPoint("cn3", pointMap, geometry, _camera, 0, -h, nearZ);
+      setPoint("cn4", pointMap, geometry, _camera, 0, h, nearZ);
+      geometry.getAttribute("position").needsUpdate = true;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+  };
+  function setPoint(point, pointMap, geometry, camera, x, y, z) {
+    _vector.set(x, y, z).unproject(camera);
+    const points = pointMap[point];
+    if (points !== void 0) {
+      const position = geometry.getAttribute("position");
+      for (let i = 0, l = points.length; i < l; i++) {
+        position.setXYZ(points[i], _vector.x, _vector.y, _vector.z);
+      }
+    }
+  }
+  var _box = /* @__PURE__ */ new Box3();
+  var BoxHelper = class extends LineSegments {
+    /**
+     * Constructs a new box helper.
+     *
+     * @param {Object3D} [object] - The 3D object to show the world-axis-aligned bounding box.
+     * @param {number|Color|string} [color=0xffff00] - The box's color.
+     */
+    constructor(object, color = 16776960) {
+      const indices = new Uint16Array([0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7]);
+      const positions = new Float32Array(8 * 3);
+      const geometry = new BufferGeometry();
+      geometry.setIndex(new BufferAttribute(indices, 1));
+      geometry.setAttribute("position", new BufferAttribute(positions, 3));
+      super(geometry, new LineBasicMaterial({ color, toneMapped: false }));
+      this.object = object;
+      this.type = "BoxHelper";
+      this.matrixAutoUpdate = false;
+      this.update();
+    }
+    /**
+     * Updates the helper's geometry to match the dimensions of the object,
+     * including any children.
+     */
+    update() {
+      if (this.object !== void 0) {
+        _box.setFromObject(this.object);
+      }
+      if (_box.isEmpty()) return;
+      const min = _box.min;
+      const max = _box.max;
+      const position = this.geometry.attributes.position;
+      const array = position.array;
+      array[0] = max.x;
+      array[1] = max.y;
+      array[2] = max.z;
+      array[3] = min.x;
+      array[4] = max.y;
+      array[5] = max.z;
+      array[6] = min.x;
+      array[7] = min.y;
+      array[8] = max.z;
+      array[9] = max.x;
+      array[10] = min.y;
+      array[11] = max.z;
+      array[12] = max.x;
+      array[13] = max.y;
+      array[14] = min.z;
+      array[15] = min.x;
+      array[16] = max.y;
+      array[17] = min.z;
+      array[18] = min.x;
+      array[19] = min.y;
+      array[20] = min.z;
+      array[21] = max.x;
+      array[22] = min.y;
+      array[23] = min.z;
+      position.needsUpdate = true;
+      this.geometry.computeBoundingSphere();
+    }
+    /**
+     * Updates the wireframe box for the passed object.
+     *
+     * @param {Object3D} object - The 3D object to create the helper for.
+     * @return {BoxHelper} A reference to this instance.
+     */
+    setFromObject(object) {
+      this.object = object;
+      this.update();
+      return this;
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.object = source.object;
+      return this;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+  };
+  var Box3Helper = class extends LineSegments {
+    /**
+     * Constructs a new box3 helper.
+     *
+     * @param {Box3} box - The box to visualize.
+     * @param {number|Color|string} [color=0xffff00] - The box's color.
+     */
+    constructor(box, color = 16776960) {
+      const indices = new Uint16Array([0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7]);
+      const positions = [1, 1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1, 1, 1, -1, -1, 1, -1, -1, -1, -1, 1, -1, -1];
+      const geometry = new BufferGeometry();
+      geometry.setIndex(new BufferAttribute(indices, 1));
+      geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+      super(geometry, new LineBasicMaterial({ color, toneMapped: false }));
+      this.box = box;
+      this.type = "Box3Helper";
+      this.geometry.computeBoundingSphere();
+    }
+    updateMatrixWorld(force) {
+      const box = this.box;
+      if (box.isEmpty()) return;
+      box.getCenter(this.position);
+      box.getSize(this.scale);
+      this.scale.multiplyScalar(0.5);
+      super.updateMatrixWorld(force);
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+  };
+  var PlaneHelper = class extends Line {
+    /**
+     * Constructs a new plane helper.
+     *
+     * @param {Plane} plane - The plane to be visualized.
+     * @param {number} [size=1] - The side length of plane helper.
+     * @param {number|Color|string} [hex=0xffff00] - The helper's color.
+     */
+    constructor(plane, size = 1, hex = 16776960) {
+      const color = hex;
+      const positions = [1, -1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 0, 1, -1, 0, 1, 1, 0];
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+      geometry.computeBoundingSphere();
+      super(geometry, new LineBasicMaterial({ color, toneMapped: false }));
+      this.type = "PlaneHelper";
+      this.plane = plane;
+      this.size = size;
+      const positions2 = [1, 1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, -1, -1, 0, 1, -1, 0];
+      const geometry2 = new BufferGeometry();
+      geometry2.setAttribute("position", new Float32BufferAttribute(positions2, 3));
+      geometry2.computeBoundingSphere();
+      this.add(new Mesh(geometry2, new MeshBasicMaterial({ color, opacity: 0.2, transparent: true, depthWrite: false, toneMapped: false })));
+    }
+    updateMatrixWorld(force) {
+      this.position.set(0, 0, 0);
+      this.scale.set(0.5 * this.size, 0.5 * this.size, 1);
+      this.lookAt(this.plane.normal);
+      this.translateZ(-this.plane.constant);
+      super.updateMatrixWorld(force);
+    }
+    /**
+     * Updates the helper to match the position and direction of the
+     * light being visualized.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+      this.children[0].geometry.dispose();
+      this.children[0].material.dispose();
+    }
+  };
+  var _axis = /* @__PURE__ */ new Vector3();
+  var _lineGeometry;
+  var _coneGeometry;
+  var ArrowHelper = class extends Object3D {
+    /**
+     * Constructs a new arrow helper.
+     *
+     * @param {Vector3} [dir=(0, 0, 1)] - The (normalized) direction vector.
+     * @param {Vector3} [origin=(0, 0, 0)] - Point at which the arrow starts.
+     * @param {number} [length=1] - Length of the arrow in world units.
+     * @param {(number|Color|string)} [color=0xffff00] - Color of the arrow.
+     * @param {number} [headLength=length*0.2] - The length of the head of the arrow.
+     * @param {number} [headWidth=headLength*0.2] - The width of the head of the arrow.
+     */
+    constructor(dir = new Vector3(0, 0, 1), origin = new Vector3(0, 0, 0), length = 1, color = 16776960, headLength = length * 0.2, headWidth = headLength * 0.2) {
+      super();
+      this.type = "ArrowHelper";
+      if (_lineGeometry === void 0) {
+        _lineGeometry = new BufferGeometry();
+        _lineGeometry.setAttribute("position", new Float32BufferAttribute([0, 0, 0, 0, 1, 0], 3));
+        _coneGeometry = new ConeGeometry(0.5, 1, 5, 1);
+        _coneGeometry.translate(0, -0.5, 0);
+      }
+      this.position.copy(origin);
+      this.line = new Line(_lineGeometry, new LineBasicMaterial({ color, toneMapped: false }));
+      this.line.matrixAutoUpdate = false;
+      this.add(this.line);
+      this.cone = new Mesh(_coneGeometry, new MeshBasicMaterial({ color, toneMapped: false }));
+      this.cone.matrixAutoUpdate = false;
+      this.add(this.cone);
+      this.setDirection(dir);
+      this.setLength(length, headLength, headWidth);
+    }
+    /**
+     * Sets the direction of the helper.
+     *
+     * @param {Vector3} dir - The normalized direction vector.
+     */
+    setDirection(dir) {
+      if (dir.y > 0.99999) {
+        this.quaternion.set(0, 0, 0, 1);
+      } else if (dir.y < -0.99999) {
+        this.quaternion.set(1, 0, 0, 0);
+      } else {
+        _axis.set(dir.z, 0, -dir.x).normalize();
+        const radians = Math.acos(dir.y);
+        this.quaternion.setFromAxisAngle(_axis, radians);
+      }
+    }
+    /**
+     * Sets the length of the helper.
+     *
+     * @param {number} length - Length of the arrow in world units.
+     * @param {number} [headLength=length*0.2] - The length of the head of the arrow.
+     * @param {number} [headWidth=headLength*0.2] - The width of the head of the arrow.
+     */
+    setLength(length, headLength = length * 0.2, headWidth = headLength * 0.2) {
+      this.line.scale.set(1, Math.max(1e-4, length - headLength), 1);
+      this.line.updateMatrix();
+      this.cone.scale.set(headWidth, headLength, headWidth);
+      this.cone.position.y = length;
+      this.cone.updateMatrix();
+    }
+    /**
+     * Sets the color of the helper.
+     *
+     * @param {number|Color|string} color - The color to set.
+     */
+    setColor(color) {
+      this.line.material.color.set(color);
+      this.cone.material.color.set(color);
+    }
+    copy(source) {
+      super.copy(source, false);
+      this.line.copy(source.line);
+      this.cone.copy(source.cone);
+      return this;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.line.geometry.dispose();
+      this.line.material.dispose();
+      this.cone.geometry.dispose();
+      this.cone.material.dispose();
+    }
+  };
+  var AxesHelper = class extends LineSegments {
+    /**
+     * Constructs a new axes helper.
+     *
+     * @param {number} [size=1] - Size of the lines representing the axes.
+     */
+    constructor(size = 1) {
+      const vertices = [
+        0,
+        0,
+        0,
+        size,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        size,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        size
+      ];
+      const colors = [
+        1,
+        0,
+        0,
+        1,
+        0.6,
+        0,
+        0,
+        1,
+        0,
+        0.6,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.6,
+        1
+      ];
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      const material = new LineBasicMaterial({ vertexColors: true, toneMapped: false });
+      super(geometry, material);
+      this.type = "AxesHelper";
+    }
+    /**
+     * Defines the colors of the axes helper.
+     *
+     * @param {number|Color|string} xAxisColor - The color for the x axis.
+     * @param {number|Color|string} yAxisColor - The color for the y axis.
+     * @param {number|Color|string} zAxisColor - The color for the z axis.
+     * @return {AxesHelper} A reference to this axes helper.
+     */
+    setColors(xAxisColor, yAxisColor, zAxisColor) {
+      const color = new Color();
+      const array = this.geometry.attributes.color.array;
+      color.set(xAxisColor);
+      color.toArray(array, 0);
+      color.toArray(array, 3);
+      color.set(yAxisColor);
+      color.toArray(array, 6);
+      color.toArray(array, 9);
+      color.set(zAxisColor);
+      color.toArray(array, 12);
+      color.toArray(array, 15);
+      this.geometry.attributes.color.needsUpdate = true;
+      return this;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+  };
+  var ShapePath = class {
+    /**
+     * Constructs a new shape path.
+     */
+    constructor() {
+      this.type = "ShapePath";
+      this.color = new Color();
+      this.subPaths = [];
+      this.currentPath = null;
+      this.userData = {};
+    }
+    /**
+     * Creates a new path and moves it current point to the given one.
+     *
+     * @param {number} x - The x coordinate.
+     * @param {number} y - The y coordinate.
+     * @return {ShapePath} A reference to this shape path.
+     */
+    moveTo(x, y) {
+      this.currentPath = new Path();
+      this.subPaths.push(this.currentPath);
+      this.currentPath.moveTo(x, y);
+      return this;
+    }
+    /**
+     * Adds an instance of {@link LineCurve} to the path by connecting
+     * the current point with the given one.
+     *
+     * @param {number} x - The x coordinate of the end point.
+     * @param {number} y - The y coordinate of the end point.
+     * @return {ShapePath} A reference to this shape path.
+     */
+    lineTo(x, y) {
+      this.currentPath.lineTo(x, y);
+      return this;
+    }
+    /**
+     * Adds an instance of {@link QuadraticBezierCurve} to the path by connecting
+     * the current point with the given one.
+     *
+     * @param {number} aCPx - The x coordinate of the control point.
+     * @param {number} aCPy - The y coordinate of the control point.
+     * @param {number} aX - The x coordinate of the end point.
+     * @param {number} aY - The y coordinate of the end point.
+     * @return {ShapePath} A reference to this shape path.
+     */
+    quadraticCurveTo(aCPx, aCPy, aX, aY) {
+      this.currentPath.quadraticCurveTo(aCPx, aCPy, aX, aY);
+      return this;
+    }
+    /**
+     * Adds an instance of {@link CubicBezierCurve} to the path by connecting
+     * the current point with the given one.
+     *
+     * @param {number} aCP1x - The x coordinate of the first control point.
+     * @param {number} aCP1y - The y coordinate of the first control point.
+     * @param {number} aCP2x - The x coordinate of the second control point.
+     * @param {number} aCP2y - The y coordinate of the second control point.
+     * @param {number} aX - The x coordinate of the end point.
+     * @param {number} aY - The y coordinate of the end point.
+     * @return {ShapePath} A reference to this shape path.
+     */
+    bezierCurveTo(aCP1x, aCP1y, aCP2x, aCP2y, aX, aY) {
+      this.currentPath.bezierCurveTo(aCP1x, aCP1y, aCP2x, aCP2y, aX, aY);
+      return this;
+    }
+    /**
+     * Adds an instance of {@link SplineCurve} to the path by connecting
+     * the current point with the given list of points.
+     *
+     * @param {Array<Vector2>} pts - An array of points in 2D space.
+     * @return {ShapePath} A reference to this shape path.
+     */
+    splineThru(pts) {
+      this.currentPath.splineThru(pts);
+      return this;
+    }
+    /**
+     * Converts the paths into an array of shapes.
+     *
+     * @return {Array<Shape>} An array of shapes.
+     */
+    toShapes() {
+      function pointInPolygon(p, polygon) {
+        let inside = false;
+        const n = polygon.length;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const a = polygon[i];
+          const b = polygon[j];
+          if (a.y > p.y !== b.y > p.y && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+            inside = !inside;
+          }
+        }
+        return inside;
+      }
+      function getInteriorPoint(polygon, boundingBox) {
+        const point = boundingBox.getCenter(new Vector2());
+        if (pointInPolygon(point, polygon)) return point;
+        const y = point.y;
+        const intercepts = [];
+        const n = polygon.length;
+        for (let i = 0; i < n; i++) {
+          const a = polygon[i];
+          const b = polygon[(i + 1) % n];
+          if (a.y > y !== b.y > y) {
+            const x = a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y);
+            intercepts.push(x);
+          }
+        }
+        if (intercepts.length > 1) {
+          intercepts.sort((a, b) => a - b);
+          point.x = (intercepts[0] + intercepts[1]) / 2;
+        }
+        return point;
+      }
+      let fillRule = this.userData.style && this.userData.style.fillRule || "nonzero";
+      if (fillRule !== "nonzero" && fillRule !== "evenodd") {
+        warn('Fill-rule "' + fillRule + '" is not supported, falling back to "nonzero".');
+        fillRule = "nonzero";
+      }
+      const isInside = fillRule === "nonzero" ? ((w) => w !== 0) : ((w) => (w & 1) !== 0);
+      const entries = [];
+      for (const subPath of this.subPaths) {
+        const points = subPath.getPoints();
+        if (points.length < 3) continue;
+        const area2 = ShapeUtils.area(points);
+        if (area2 === 0) continue;
+        const boundingBox = new Box2();
+        for (let i = 0; i < points.length; i++) boundingBox.expandByPoint(points[i]);
+        entries.push({
+          subPath,
+          points,
+          boundingBox,
+          interiorPoint: getInteriorPoint(points, boundingBox),
+          absArea: Math.abs(area2),
+          winding: area2 < 0 ? -1 : 1,
+          container: null,
+          exclude: false,
+          role: null
+        });
+      }
+      entries.sort((a, b) => b.absArea - a.absArea);
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        let containerWinding = 0;
+        for (let j = i - 1; j >= 0; j--) {
+          const candidate = entries[j];
+          if (!candidate.boundingBox.containsBox(entry.boundingBox)) continue;
+          if (!pointInPolygon(entry.interiorPoint, candidate.points)) continue;
+          entry.container = candidate.exclude ? candidate.container : candidate;
+          containerWinding = candidate.winding;
+          entry.winding += containerWinding;
+          break;
+        }
+        if (isInside(entry.winding) === isInside(containerWinding)) {
+          entry.exclude = true;
+        }
+      }
+      for (const entry of entries) {
+        if (entry.exclude) continue;
+        entry.role = entry.container === null || entry.container.role === "hole" ? "outer" : "hole";
+      }
+      const shapes = [];
+      const shapeByEntry = /* @__PURE__ */ new Map();
+      for (const entry of entries) {
+        if (entry.exclude || entry.role !== "outer") continue;
+        const shape = new Shape();
+        shape.curves = entry.subPath.curves;
+        shapes.push(shape);
+        shapeByEntry.set(entry, shape);
+      }
+      for (const entry of entries) {
+        if (entry.exclude || entry.role !== "hole") continue;
+        const shape = shapeByEntry.get(entry.container);
+        if (!shape) continue;
+        const hole = new Path();
+        hole.curves = entry.subPath.curves;
+        shape.holes.push(hole);
+      }
+      return shapes;
+    }
+  };
+  var Controls = class extends EventDispatcher {
+    /**
+     * Constructs a new controls instance.
+     *
+     * @param {Object3D} object - The object that is managed by the controls.
+     * @param {?HTMLElement} domElement - The HTML element used for event listeners.
+     */
+    constructor(object, domElement = null) {
+      super();
+      this.object = object;
+      this.domElement = domElement;
+      this.enabled = true;
+      this.state = -1;
+      this.keys = {};
+      this.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null };
+      this.touches = { ONE: null, TWO: null };
+    }
+    /**
+     * Connects the controls to the DOM. This method has so called "side effects" since
+     * it adds the module's event listeners to the DOM.
+     *
+     * @param {HTMLElement} element - The DOM element to connect to.
+     */
+    connect(element) {
+      if (this.domElement !== null) this.disconnect();
+      this.domElement = element;
+    }
+    /**
+     * Disconnects the controls from the DOM.
+     */
+    disconnect() {
+    }
+    /**
+     * Call this method if you no longer want use to the controls. It frees all internal
+     * resources and removes all event listeners.
+     */
+    dispose() {
+    }
+    /**
+     * Controls should implement this method if they have to update their internal state
+     * per simulation step.
+     *
+     * @param {number} [delta] - The time delta in seconds.
+     */
+    update() {
+    }
+  };
+  function contain(texture, aspect2) {
+    const imageAspect = texture.image && texture.image.width ? texture.image.width / texture.image.height : 1;
+    if (imageAspect > aspect2) {
+      texture.repeat.x = 1;
+      texture.repeat.y = imageAspect / aspect2;
+      texture.offset.x = 0;
+      texture.offset.y = (1 - texture.repeat.y) / 2;
+    } else {
+      texture.repeat.x = aspect2 / imageAspect;
+      texture.repeat.y = 1;
+      texture.offset.x = (1 - texture.repeat.x) / 2;
+      texture.offset.y = 0;
+    }
+    return texture;
+  }
+  function cover(texture, aspect2) {
+    const imageAspect = texture.image && texture.image.width ? texture.image.width / texture.image.height : 1;
+    if (imageAspect > aspect2) {
+      texture.repeat.x = aspect2 / imageAspect;
+      texture.repeat.y = 1;
+      texture.offset.x = (1 - texture.repeat.x) / 2;
+      texture.offset.y = 0;
+    } else {
+      texture.repeat.x = 1;
+      texture.repeat.y = imageAspect / aspect2;
+      texture.offset.x = 0;
+      texture.offset.y = (1 - texture.repeat.y) / 2;
+    }
+    return texture;
+  }
+  function fill(texture) {
+    texture.repeat.x = 1;
+    texture.repeat.y = 1;
+    texture.offset.x = 0;
+    texture.offset.y = 0;
+    return texture;
+  }
+  function getByteLength(width, height, format, type) {
+    const typeByteLength = getTextureTypeByteLength(type);
+    switch (format) {
+      // https://registry.khronos.org/OpenGL-Refpages/es3.0/html/glTexImage2D.xhtml
+      case AlphaFormat:
+        return width * height;
+      case RedFormat:
+        return width * height / typeByteLength.components * typeByteLength.byteLength;
+      case RedIntegerFormat:
+        return width * height / typeByteLength.components * typeByteLength.byteLength;
+      case RGFormat:
+        return width * height * 2 / typeByteLength.components * typeByteLength.byteLength;
+      case RGIntegerFormat:
+        return width * height * 2 / typeByteLength.components * typeByteLength.byteLength;
+      case RGBFormat:
+        return width * height * 3 / typeByteLength.components * typeByteLength.byteLength;
+      case RGBAFormat:
+        return width * height * 4 / typeByteLength.components * typeByteLength.byteLength;
+      case RGBAIntegerFormat:
+        return width * height * 4 / typeByteLength.components * typeByteLength.byteLength;
+      // https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_s3tc_srgb/
+      case RGB_S3TC_DXT1_Format:
+      case RGBA_S3TC_DXT1_Format:
+        return Math.floor((width + 3) / 4) * Math.floor((height + 3) / 4) * 8;
+      case RGBA_S3TC_DXT3_Format:
+      case RGBA_S3TC_DXT5_Format:
+        return Math.floor((width + 3) / 4) * Math.floor((height + 3) / 4) * 16;
+      // https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_pvrtc/
+      case RGB_PVRTC_2BPPV1_Format:
+      case RGBA_PVRTC_2BPPV1_Format:
+        return Math.max(width, 16) * Math.max(height, 8) / 4;
+      case RGB_PVRTC_4BPPV1_Format:
+      case RGBA_PVRTC_4BPPV1_Format:
