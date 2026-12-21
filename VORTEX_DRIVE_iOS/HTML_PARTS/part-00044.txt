@@ -1,0 +1,1000 @@
+              if (renderTarget.depthBuffer && renderTarget.storeMultisampledDepthBuffer === false) {
+                invalidationArrayRead.push(depthStyle);
+              }
+              _gl.invalidateFramebuffer(_gl.READ_FRAMEBUFFER, invalidationArrayRead);
+            }
+          }
+          state.bindFramebuffer(_gl.READ_FRAMEBUFFER, null);
+          state.bindFramebuffer(_gl.DRAW_FRAMEBUFFER, null);
+          if (isMultipleRenderTargets) {
+            for (let i = 0; i < textures.length; i++) {
+              state.bindFramebuffer(_gl.FRAMEBUFFER, renderTargetProperties.__webglMultisampledFramebuffer);
+              _gl.framebufferRenderbuffer(_gl.FRAMEBUFFER, _gl.COLOR_ATTACHMENT0 + i, _gl.RENDERBUFFER, renderTargetProperties.__webglColorRenderbuffer[i]);
+              const webglTexture = properties.get(textures[i]).__webglTexture;
+              state.bindFramebuffer(_gl.FRAMEBUFFER, renderTargetProperties.__webglFramebuffer);
+              _gl.framebufferTexture2D(_gl.DRAW_FRAMEBUFFER, _gl.COLOR_ATTACHMENT0 + i, _gl.TEXTURE_2D, webglTexture, 0);
+            }
+          }
+          state.bindFramebuffer(_gl.DRAW_FRAMEBUFFER, renderTargetProperties.__webglMultisampledFramebuffer);
+        } else {
+          if (renderTarget.depthBuffer && renderTarget.storeMultisampledDepthBuffer === false && supportsInvalidateFramebuffer) {
+            const depthStyle = renderTarget.stencilBuffer ? _gl.DEPTH_STENCIL_ATTACHMENT : _gl.DEPTH_ATTACHMENT;
+            _gl.invalidateFramebuffer(_gl.DRAW_FRAMEBUFFER, [depthStyle]);
+          }
+        }
+      }
+    }
+    function getRenderTargetSamples(renderTarget) {
+      return Math.min(capabilities.maxSamples, renderTarget.samples);
+    }
+    function useMultisampledRTT(renderTarget) {
+      const renderTargetProperties = properties.get(renderTarget);
+      return renderTarget.samples > 0 && extensions.has("WEBGL_multisampled_render_to_texture") === true && renderTargetProperties.__useRenderToTexture !== false;
+    }
+    function updateVideoTexture(texture) {
+      const frame = info.render.frame;
+      if (_videoTextures.get(texture) !== frame) {
+        _videoTextures.set(texture, frame);
+        texture.update();
+      }
+    }
+    function verifyColorSpace(texture, image) {
+      const colorSpace = texture.colorSpace;
+      const format = texture.format;
+      const type = texture.type;
+      if (texture.isCompressedTexture === true || texture.isVideoTexture === true) return image;
+      if (colorSpace !== LinearSRGBColorSpace && colorSpace !== NoColorSpace) {
+        if (ColorManagement.getTransfer(colorSpace) === SRGBTransfer) {
+          if (format !== RGBAFormat || type !== UnsignedByteType) {
+            warn("WebGLTextures: sRGB encoded textures have to use RGBAFormat and UnsignedByteType.");
+          }
+        } else {
+          error("WebGLTextures: Unsupported texture color space:", colorSpace);
+        }
+      }
+      return image;
+    }
+    function getDimensions(image) {
+      if (typeof HTMLImageElement !== "undefined" && image instanceof HTMLImageElement) {
+        _imageDimensions.width = image.naturalWidth || image.width;
+        _imageDimensions.height = image.naturalHeight || image.height;
+      } else if (typeof VideoFrame !== "undefined" && image instanceof VideoFrame) {
+        _imageDimensions.width = image.displayWidth;
+        _imageDimensions.height = image.displayHeight;
+      } else {
+        _imageDimensions.width = image.width;
+        _imageDimensions.height = image.height;
+      }
+      return _imageDimensions;
+    }
+    this.allocateTextureUnit = allocateTextureUnit;
+    this.resetTextureUnits = resetTextureUnits;
+    this.getTextureUnits = getTextureUnits;
+    this.setTextureUnits = setTextureUnits;
+    this.setTexture2D = setTexture2D;
+    this.setTexture2DArray = setTexture2DArray;
+    this.setTexture3D = setTexture3D;
+    this.setTextureCube = setTextureCube;
+    this.rebindTextures = rebindTextures;
+    this.setupRenderTarget = setupRenderTarget;
+    this.updateRenderTargetMipmap = updateRenderTargetMipmap;
+    this.updateMultisampleRenderTarget = updateMultisampleRenderTarget;
+    this.setupDepthRenderbuffer = setupDepthRenderbuffer;
+    this.setupFrameBufferTexture = setupFrameBufferTexture;
+    this.useMultisampledRTT = useMultisampledRTT;
+    this.dispose = dispose;
+  }
+  function WebGLUtils(gl, extensions) {
+    function convert(p, colorSpace = NoColorSpace) {
+      let extension;
+      const transfer = ColorManagement.getTransfer(colorSpace);
+      if (p === UnsignedByteType) return gl.UNSIGNED_BYTE;
+      if (p === UnsignedShort4444Type) return gl.UNSIGNED_SHORT_4_4_4_4;
+      if (p === UnsignedShort5551Type) return gl.UNSIGNED_SHORT_5_5_5_1;
+      if (p === UnsignedInt5999Type) return gl.UNSIGNED_INT_5_9_9_9_REV;
+      if (p === UnsignedInt101111Type) return gl.UNSIGNED_INT_10F_11F_11F_REV;
+      if (p === ByteType) return gl.BYTE;
+      if (p === ShortType) return gl.SHORT;
+      if (p === UnsignedShortType) return gl.UNSIGNED_SHORT;
+      if (p === IntType) return gl.INT;
+      if (p === UnsignedIntType) return gl.UNSIGNED_INT;
+      if (p === FloatType) return gl.FLOAT;
+      if (p === HalfFloatType) return gl.HALF_FLOAT;
+      if (p === AlphaFormat) return gl.ALPHA;
+      if (p === RGBFormat) return gl.RGB;
+      if (p === RGBAFormat) return gl.RGBA;
+      if (p === DepthFormat) return gl.DEPTH_COMPONENT;
+      if (p === DepthStencilFormat) return gl.DEPTH_STENCIL;
+      if (p === RedFormat) return gl.RED;
+      if (p === RedIntegerFormat) return gl.RED_INTEGER;
+      if (p === RGFormat) return gl.RG;
+      if (p === RGIntegerFormat) return gl.RG_INTEGER;
+      if (p === RGBAIntegerFormat) return gl.RGBA_INTEGER;
+      if (p === RGB_S3TC_DXT1_Format || p === RGBA_S3TC_DXT1_Format || p === RGBA_S3TC_DXT3_Format || p === RGBA_S3TC_DXT5_Format) {
+        if (transfer === SRGBTransfer) {
+          extension = extensions.get("WEBGL_compressed_texture_s3tc_srgb");
+          if (extension !== null) {
+            if (p === RGB_S3TC_DXT1_Format) return extension.COMPRESSED_SRGB_S3TC_DXT1_EXT;
+            if (p === RGBA_S3TC_DXT1_Format) return extension.COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT;
+            if (p === RGBA_S3TC_DXT3_Format) return extension.COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT;
+            if (p === RGBA_S3TC_DXT5_Format) return extension.COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT;
+          } else {
+            return null;
+          }
+        } else {
+          extension = extensions.get("WEBGL_compressed_texture_s3tc");
+          if (extension !== null) {
+            if (p === RGB_S3TC_DXT1_Format) return extension.COMPRESSED_RGB_S3TC_DXT1_EXT;
+            if (p === RGBA_S3TC_DXT1_Format) return extension.COMPRESSED_RGBA_S3TC_DXT1_EXT;
+            if (p === RGBA_S3TC_DXT3_Format) return extension.COMPRESSED_RGBA_S3TC_DXT3_EXT;
+            if (p === RGBA_S3TC_DXT5_Format) return extension.COMPRESSED_RGBA_S3TC_DXT5_EXT;
+          } else {
+            return null;
+          }
+        }
+      }
+      if (p === RGB_PVRTC_4BPPV1_Format || p === RGB_PVRTC_2BPPV1_Format || p === RGBA_PVRTC_4BPPV1_Format || p === RGBA_PVRTC_2BPPV1_Format) {
+        extension = extensions.get("WEBGL_compressed_texture_pvrtc");
+        if (extension !== null) {
+          if (p === RGB_PVRTC_4BPPV1_Format) return extension.COMPRESSED_RGB_PVRTC_4BPPV1_IMG;
+          if (p === RGB_PVRTC_2BPPV1_Format) return extension.COMPRESSED_RGB_PVRTC_2BPPV1_IMG;
+          if (p === RGBA_PVRTC_4BPPV1_Format) return extension.COMPRESSED_RGBA_PVRTC_4BPPV1_IMG;
+          if (p === RGBA_PVRTC_2BPPV1_Format) return extension.COMPRESSED_RGBA_PVRTC_2BPPV1_IMG;
+        } else {
+          return null;
+        }
+      }
+      if (p === RGB_ETC1_Format || p === RGB_ETC2_Format || p === RGBA_ETC2_EAC_Format || p === R11_EAC_Format || p === SIGNED_R11_EAC_Format || p === RG11_EAC_Format || p === SIGNED_RG11_EAC_Format) {
+        extension = extensions.get("WEBGL_compressed_texture_etc");
+        if (extension !== null) {
+          if (p === RGB_ETC1_Format || p === RGB_ETC2_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ETC2 : extension.COMPRESSED_RGB8_ETC2;
+          if (p === RGBA_ETC2_EAC_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ETC2_EAC : extension.COMPRESSED_RGBA8_ETC2_EAC;
+          if (p === R11_EAC_Format) return extension.COMPRESSED_R11_EAC;
+          if (p === SIGNED_R11_EAC_Format) return extension.COMPRESSED_SIGNED_R11_EAC;
+          if (p === RG11_EAC_Format) return extension.COMPRESSED_RG11_EAC;
+          if (p === SIGNED_RG11_EAC_Format) return extension.COMPRESSED_SIGNED_RG11_EAC;
+        } else {
+          return null;
+        }
+      }
+      if (p === RGBA_ASTC_4x4_Format || p === RGBA_ASTC_5x4_Format || p === RGBA_ASTC_5x5_Format || p === RGBA_ASTC_6x5_Format || p === RGBA_ASTC_6x6_Format || p === RGBA_ASTC_8x5_Format || p === RGBA_ASTC_8x6_Format || p === RGBA_ASTC_8x8_Format || p === RGBA_ASTC_10x5_Format || p === RGBA_ASTC_10x6_Format || p === RGBA_ASTC_10x8_Format || p === RGBA_ASTC_10x10_Format || p === RGBA_ASTC_12x10_Format || p === RGBA_ASTC_12x12_Format) {
+        extension = extensions.get("WEBGL_compressed_texture_astc");
+        if (extension !== null) {
+          if (p === RGBA_ASTC_4x4_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR : extension.COMPRESSED_RGBA_ASTC_4x4_KHR;
+          if (p === RGBA_ASTC_5x4_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR : extension.COMPRESSED_RGBA_ASTC_5x4_KHR;
+          if (p === RGBA_ASTC_5x5_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR : extension.COMPRESSED_RGBA_ASTC_5x5_KHR;
+          if (p === RGBA_ASTC_6x5_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR : extension.COMPRESSED_RGBA_ASTC_6x5_KHR;
+          if (p === RGBA_ASTC_6x6_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR : extension.COMPRESSED_RGBA_ASTC_6x6_KHR;
+          if (p === RGBA_ASTC_8x5_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR : extension.COMPRESSED_RGBA_ASTC_8x5_KHR;
+          if (p === RGBA_ASTC_8x6_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR : extension.COMPRESSED_RGBA_ASTC_8x6_KHR;
+          if (p === RGBA_ASTC_8x8_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR : extension.COMPRESSED_RGBA_ASTC_8x8_KHR;
+          if (p === RGBA_ASTC_10x5_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR : extension.COMPRESSED_RGBA_ASTC_10x5_KHR;
+          if (p === RGBA_ASTC_10x6_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR : extension.COMPRESSED_RGBA_ASTC_10x6_KHR;
+          if (p === RGBA_ASTC_10x8_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR : extension.COMPRESSED_RGBA_ASTC_10x8_KHR;
+          if (p === RGBA_ASTC_10x10_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR : extension.COMPRESSED_RGBA_ASTC_10x10_KHR;
+          if (p === RGBA_ASTC_12x10_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR : extension.COMPRESSED_RGBA_ASTC_12x10_KHR;
+          if (p === RGBA_ASTC_12x12_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR : extension.COMPRESSED_RGBA_ASTC_12x12_KHR;
+        } else {
+          return null;
+        }
+      }
+      if (p === RGBA_BPTC_Format || p === RGB_BPTC_SIGNED_Format || p === RGB_BPTC_UNSIGNED_Format) {
+        extension = extensions.get("EXT_texture_compression_bptc");
+        if (extension !== null) {
+          if (p === RGBA_BPTC_Format) return transfer === SRGBTransfer ? extension.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT : extension.COMPRESSED_RGBA_BPTC_UNORM_EXT;
+          if (p === RGB_BPTC_SIGNED_Format) return extension.COMPRESSED_RGB_BPTC_SIGNED_FLOAT_EXT;
+          if (p === RGB_BPTC_UNSIGNED_Format) return extension.COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT;
+        } else {
+          return null;
+        }
+      }
+      if (p === RED_RGTC1_Format || p === SIGNED_RED_RGTC1_Format || p === RED_GREEN_RGTC2_Format || p === SIGNED_RED_GREEN_RGTC2_Format) {
+        extension = extensions.get("EXT_texture_compression_rgtc");
+        if (extension !== null) {
+          if (p === RED_RGTC1_Format) return extension.COMPRESSED_RED_RGTC1_EXT;
+          if (p === SIGNED_RED_RGTC1_Format) return extension.COMPRESSED_SIGNED_RED_RGTC1_EXT;
+          if (p === RED_GREEN_RGTC2_Format) return extension.COMPRESSED_RED_GREEN_RGTC2_EXT;
+          if (p === SIGNED_RED_GREEN_RGTC2_Format) return extension.COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT;
+        } else {
+          return null;
+        }
+      }
+      if (p === UnsignedInt248Type) return gl.UNSIGNED_INT_24_8;
+      return gl[p] !== void 0 ? gl[p] : null;
+    }
+    return { convert };
+  }
+  var _occlusion_vertex = `
+void main() {
+
+	gl_Position = vec4( position, 1.0 );
+
+}`;
+  var _occlusion_fragment = `
+uniform sampler2DArray depthColor;
+uniform float depthWidth;
+uniform float depthHeight;
+
+void main() {
+
+	vec2 coord = vec2( gl_FragCoord.x / depthWidth, gl_FragCoord.y / depthHeight );
+
+	if ( coord.x >= 1.0 ) {
+
+		gl_FragDepth = texture( depthColor, vec3( coord.x - 1.0, coord.y, 1 ) ).r;
+
+	} else {
+
+		gl_FragDepth = texture( depthColor, vec3( coord.x, coord.y, 0 ) ).r;
+
+	}
+
+}`;
+  var WebXRDepthSensing = class {
+    /**
+     * Constructs a new depth sensing module.
+     */
+    constructor() {
+      this.texture = null;
+      this.mesh = null;
+      this.depthNear = 0;
+      this.depthFar = 0;
+    }
+    /**
+     * Inits the depth sensing module
+     *
+     * @param {XRWebGLDepthInformation} depthData - The XR depth data.
+     * @param {XRRenderState} renderState - The XR render state.
+     */
+    init(depthData, renderState) {
+      if (this.texture === null) {
+        const texture = new ExternalTexture(depthData.texture);
+        if (depthData.depthNear !== renderState.depthNear || depthData.depthFar !== renderState.depthFar) {
+          this.depthNear = depthData.depthNear;
+          this.depthFar = depthData.depthFar;
+        }
+        this.texture = texture;
+      }
+    }
+    /**
+     * Returns a plane mesh that visualizes the depth texture.
+     *
+     * @param {ArrayCamera} cameraXR - The XR camera.
+     * @return {?Mesh} The plane mesh.
+     */
+    getMesh(cameraXR) {
+      if (this.texture !== null) {
+        if (this.mesh === null) {
+          const viewport = cameraXR.cameras[0].viewport;
+          const material = new ShaderMaterial({
+            vertexShader: _occlusion_vertex,
+            fragmentShader: _occlusion_fragment,
+            uniforms: {
+              depthColor: { value: this.texture },
+              depthWidth: { value: viewport.z },
+              depthHeight: { value: viewport.w }
+            }
+          });
+          this.mesh = new Mesh(new PlaneGeometry(20, 20), material);
+        }
+      }
+      return this.mesh;
+    }
+    /**
+     * Resets the module
+     */
+    reset() {
+      this.texture = null;
+      this.mesh = null;
+    }
+    /**
+     * Returns a texture representing the depth of the user's environment.
+     *
+     * @return {?ExternalTexture} The depth texture.
+     */
+    getDepthTexture() {
+      return this.texture;
+    }
+  };
+  var WebXRManager = class extends EventDispatcher {
+    /**
+     * Constructs a new WebGL renderer.
+     *
+     * @param {WebGLRenderer} renderer - The renderer.
+     * @param {WebGL2RenderingContext} gl - The rendering context.
+     */
+    constructor(renderer, gl) {
+      super();
+      const scope = this;
+      let session = null;
+      let framebufferScaleFactor = 1;
+      let referenceSpace = null;
+      let referenceSpaceType = "local-floor";
+      let foveation = 1;
+      let customReferenceSpace = null;
+      let pose = null;
+      let glBinding = null;
+      let glProjLayer = null;
+      let glBaseLayer = null;
+      let xrFrame = null;
+      const supportsGlBinding = typeof XRWebGLBinding !== "undefined";
+      const depthSensing = new WebXRDepthSensing();
+      const cameraAccessTextures = {};
+      const attributes = gl.getContextAttributes();
+      let initialRenderTarget = null;
+      let newRenderTarget = null;
+      const controllers = [];
+      const controllerInputSources = [];
+      const currentSize = new Vector2();
+      let currentPixelRatio = null;
+      let currentCameraSettings = null;
+      const cameraL = new PerspectiveCamera();
+      cameraL.viewport = new Vector4();
+      const cameraR = new PerspectiveCamera();
+      cameraR.viewport = new Vector4();
+      const cameras = [cameraL, cameraR];
+      const cameraXR = new ArrayCamera();
+      let _currentDepthNear = null;
+      let _currentDepthFar = null;
+      this.cameraAutoUpdate = true;
+      this.enabled = false;
+      this.isPresenting = false;
+      this.getController = function(index) {
+        let controller = controllers[index];
+        if (controller === void 0) {
+          controller = new WebXRController();
+          controllers[index] = controller;
+        }
+        return controller.getTargetRaySpace();
+      };
+      this.getControllerGrip = function(index) {
+        let controller = controllers[index];
+        if (controller === void 0) {
+          controller = new WebXRController();
+          controllers[index] = controller;
+        }
+        return controller.getGripSpace();
+      };
+      this.getHand = function(index) {
+        let controller = controllers[index];
+        if (controller === void 0) {
+          controller = new WebXRController();
+          controllers[index] = controller;
+        }
+        return controller.getHandSpace();
+      };
+      function onSessionEvent(event) {
+        const controllerIndex = controllerInputSources.indexOf(event.inputSource);
+        if (controllerIndex === -1) {
+          return;
+        }
+        const controller = controllers[controllerIndex];
+        if (controller !== void 0) {
+          controller.update(event.inputSource, event.frame, customReferenceSpace || referenceSpace);
+          controller.dispatchEvent({ type: event.type, data: event.inputSource });
+        }
+      }
+      function onSessionEnd() {
+        session.removeEventListener("select", onSessionEvent);
+        session.removeEventListener("selectstart", onSessionEvent);
+        session.removeEventListener("selectend", onSessionEvent);
+        session.removeEventListener("squeeze", onSessionEvent);
+        session.removeEventListener("squeezestart", onSessionEvent);
+        session.removeEventListener("squeezeend", onSessionEvent);
+        session.removeEventListener("end", onSessionEnd);
+        session.removeEventListener("inputsourceschange", onInputSourcesChange);
+        for (let i = 0; i < controllers.length; i++) {
+          const inputSource = controllerInputSources[i];
+          if (inputSource === null) continue;
+          controllerInputSources[i] = null;
+          controllers[i].disconnect(inputSource);
+        }
+        _currentDepthNear = null;
+        _currentDepthFar = null;
+        depthSensing.reset();
+        for (const key in cameraAccessTextures) {
+          delete cameraAccessTextures[key];
+        }
+        renderer.setRenderTarget(initialRenderTarget);
+        glBaseLayer = null;
+        glProjLayer = null;
+        glBinding = null;
+        session = null;
+        newRenderTarget = null;
+        animation.stop();
+        scope.isPresenting = false;
+        renderer.setPixelRatio(currentPixelRatio);
+        renderer.setSize(currentSize.width, currentSize.height, false);
+        if (currentCameraSettings !== null) {
+          const camera = currentCameraSettings.camera;
+          camera.fov = currentCameraSettings.fov;
+          camera.zoom = currentCameraSettings.zoom;
+          camera.updateProjectionMatrix();
+          currentCameraSettings = null;
+        }
+        scope.dispatchEvent({ type: "sessionend" });
+      }
+      this.setFramebufferScaleFactor = function(value) {
+        framebufferScaleFactor = value;
+        if (scope.isPresenting === true) {
+          warn("WebXRManager: Cannot change framebuffer scale while presenting.");
+        }
+      };
+      this.setReferenceSpaceType = function(value) {
+        referenceSpaceType = value;
+        if (scope.isPresenting === true) {
+          warn("WebXRManager: Cannot change reference space type while presenting.");
+        }
+      };
+      this.getReferenceSpace = function() {
+        return customReferenceSpace || referenceSpace;
+      };
+      this.setReferenceSpace = function(space) {
+        customReferenceSpace = space;
+      };
+      this.getBaseLayer = function() {
+        return glProjLayer !== null ? glProjLayer : glBaseLayer;
+      };
+      this.getBinding = function() {
+        if (glBinding === null && supportsGlBinding) {
+          glBinding = new XRWebGLBinding(session, gl);
+        }
+        return glBinding;
+      };
+      this.getFrame = function() {
+        return xrFrame;
+      };
+      this.getSession = function() {
+        return session;
+      };
+      this.setSession = async function(value) {
+        session = value;
+        if (session !== null) {
+          initialRenderTarget = renderer.getRenderTarget();
+          session.addEventListener("select", onSessionEvent);
+          session.addEventListener("selectstart", onSessionEvent);
+          session.addEventListener("selectend", onSessionEvent);
+          session.addEventListener("squeeze", onSessionEvent);
+          session.addEventListener("squeezestart", onSessionEvent);
+          session.addEventListener("squeezeend", onSessionEvent);
+          session.addEventListener("end", onSessionEnd);
+          session.addEventListener("inputsourceschange", onInputSourcesChange);
+          if (attributes.xrCompatible !== true) {
+            await gl.makeXRCompatible();
+          }
+          currentPixelRatio = renderer.getPixelRatio();
+          renderer.getSize(currentSize);
+          const supportsLayers = supportsGlBinding && "createProjectionLayer" in XRWebGLBinding.prototype;
+          if (!supportsLayers) {
+            const layerInit = {
+              antialias: attributes.antialias,
+              alpha: true,
+              depth: attributes.depth,
+              stencil: attributes.stencil,
+              framebufferScaleFactor
+            };
+            glBaseLayer = new XRWebGLLayer(session, gl, layerInit);
+            session.updateRenderState({ baseLayer: glBaseLayer });
+            renderer.setPixelRatio(1);
+            renderer.setSize(glBaseLayer.framebufferWidth, glBaseLayer.framebufferHeight, false);
+            newRenderTarget = new WebGLRenderTarget(
+              glBaseLayer.framebufferWidth,
+              glBaseLayer.framebufferHeight,
+              {
+                format: RGBAFormat,
+                type: UnsignedByteType,
+                colorSpace: renderer.outputColorSpace,
+                stencilBuffer: attributes.stencil,
+                resolveDepthBuffer: glBaseLayer.ignoreDepthValues === false,
+                resolveStencilBuffer: glBaseLayer.ignoreDepthValues === false,
+                storeMultisampledDepthBuffer: glBaseLayer.ignoreDepthValues === false,
+                storeMultisampledStencilBuffer: glBaseLayer.ignoreDepthValues === false
+              }
+            );
+          } else {
+            let depthFormat = null;
+            let depthType = null;
+            let glDepthFormat = null;
+            if (attributes.depth) {
+              glDepthFormat = attributes.stencil ? gl.DEPTH24_STENCIL8 : gl.DEPTH_COMPONENT24;
+              depthFormat = attributes.stencil ? DepthStencilFormat : DepthFormat;
+              depthType = attributes.stencil ? UnsignedInt248Type : UnsignedIntType;
+            }
+            const projectionlayerInit = {
+              colorFormat: gl.RGBA8,
+              depthFormat: glDepthFormat,
+              scaleFactor: framebufferScaleFactor
+            };
+            glBinding = this.getBinding();
+            glProjLayer = glBinding.createProjectionLayer(projectionlayerInit);
+            session.updateRenderState({ layers: [glProjLayer] });
+            renderer.setPixelRatio(1);
+            renderer.setSize(glProjLayer.textureWidth, glProjLayer.textureHeight, false);
+            newRenderTarget = new WebGLRenderTarget(
+              glProjLayer.textureWidth,
+              glProjLayer.textureHeight,
+              {
+                format: RGBAFormat,
+                type: UnsignedByteType,
+                depthTexture: new DepthTexture(glProjLayer.textureWidth, glProjLayer.textureHeight, depthType, void 0, void 0, void 0, void 0, void 0, void 0, depthFormat),
+                stencilBuffer: attributes.stencil,
+                colorSpace: renderer.outputColorSpace,
+                samples: attributes.antialias ? 4 : 0,
+                resolveDepthBuffer: glProjLayer.ignoreDepthValues === false,
+                resolveStencilBuffer: glProjLayer.ignoreDepthValues === false,
+                storeMultisampledDepthBuffer: glProjLayer.ignoreDepthValues === false,
+                storeMultisampledStencilBuffer: glProjLayer.ignoreDepthValues === false
+              }
+            );
+          }
+          newRenderTarget.isXRRenderTarget = true;
+          this.setFoveation(foveation);
+          customReferenceSpace = null;
+          referenceSpace = await session.requestReferenceSpace(referenceSpaceType);
+          animation.setContext(session);
+          animation.start();
+          scope.isPresenting = true;
+          scope.dispatchEvent({ type: "sessionstart" });
+        }
+      };
+      this.getEnvironmentBlendMode = function() {
+        if (session !== null) {
+          return session.environmentBlendMode;
+        }
+      };
+      this.getDepthTexture = function() {
+        return depthSensing.getDepthTexture();
+      };
+      function onInputSourcesChange(event) {
+        for (let i = 0; i < event.removed.length; i++) {
+          const inputSource = event.removed[i];
+          const index = controllerInputSources.indexOf(inputSource);
+          if (index >= 0) {
+            controllerInputSources[index] = null;
+            controllers[index].disconnect(inputSource);
+          }
+        }
+        for (let i = 0; i < event.added.length; i++) {
+          const inputSource = event.added[i];
+          let controllerIndex = controllerInputSources.indexOf(inputSource);
+          if (controllerIndex === -1) {
+            for (let i2 = 0; i2 < controllers.length; i2++) {
+              if (i2 >= controllerInputSources.length) {
+                controllerInputSources.push(inputSource);
+                controllerIndex = i2;
+                break;
+              } else if (controllerInputSources[i2] === null) {
+                controllerInputSources[i2] = inputSource;
+                controllerIndex = i2;
+                break;
+              }
+            }
+            if (controllerIndex === -1) break;
+          }
+          const controller = controllers[controllerIndex];
+          if (controller) {
+            controller.connect(inputSource);
+          }
+        }
+      }
+      function updateCamera(camera, parent) {
+        if (parent === null) {
+          camera.matrixWorld.copy(camera.matrix);
+        } else {
+          camera.matrixWorld.multiplyMatrices(parent.matrixWorld, camera.matrix);
+        }
+        camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+      }
+      this.updateCamera = function(camera) {
+        if (session === null) return;
+        let depthNear = camera.near;
+        let depthFar = camera.far;
+        if (depthSensing.texture !== null) {
+          if (depthSensing.depthNear > 0) depthNear = depthSensing.depthNear;
+          if (depthSensing.depthFar > 0) depthFar = depthSensing.depthFar;
+        }
+        cameraXR.near = cameraR.near = cameraL.near = depthNear;
+        cameraXR.far = cameraR.far = cameraL.far = depthFar;
+        if (_currentDepthNear !== cameraXR.near || _currentDepthFar !== cameraXR.far) {
+          session.updateRenderState({
+            depthNear: cameraXR.near,
+            depthFar: cameraXR.far
+          });
+          _currentDepthNear = cameraXR.near;
+          _currentDepthFar = cameraXR.far;
+        }
+        cameraXR.layers.mask = camera.layers.mask | 6;
+        cameraL.layers.mask = cameraXR.layers.mask & -5;
+        cameraR.layers.mask = cameraXR.layers.mask & -3;
+        const parent = camera.parent;
+        const cameras2 = cameraXR.cameras;
+        updateCamera(cameraXR, parent);
+        for (let i = 0; i < cameras2.length; i++) {
+          updateCamera(cameras2[i], parent);
+        }
+        cameraXR.projectionMatrix.copy(cameraL.projectionMatrix);
+        cameraXR.projectionMatrixInverse.copy(cameraL.projectionMatrixInverse);
+        if (currentCameraSettings === null && camera.isPerspectiveCamera) {
+          currentCameraSettings = { camera, fov: camera.fov, zoom: camera.zoom };
+        }
+        updateUserCamera(camera, cameraXR, parent);
+      };
+      function updateUserCamera(camera, cameraXR2, parent) {
+        if (parent === null) {
+          camera.matrix.copy(cameraXR2.matrixWorld);
+        } else {
+          camera.matrix.copy(parent.matrixWorld);
+          camera.matrix.invert();
+          camera.matrix.multiply(cameraXR2.matrixWorld);
+        }
+        camera.matrix.decompose(camera.position, camera.quaternion, camera.scale);
+        camera.updateMatrixWorld(true);
+        camera.projectionMatrix.copy(cameraXR2.projectionMatrix);
+        camera.projectionMatrixInverse.copy(cameraXR2.projectionMatrixInverse);
+        if (camera.isPerspectiveCamera) {
+          camera.fov = RAD2DEG * 2 * Math.atan(1 / camera.projectionMatrix.elements[5]);
+          camera.zoom = 1;
+        }
+      }
+      this.getCamera = function() {
+        return cameraXR;
+      };
+      this.getFoveation = function() {
+        if (glProjLayer === null && glBaseLayer === null) {
+          return void 0;
+        }
+        return foveation;
+      };
+      this.setFoveation = function(value) {
+        foveation = value;
+        if (glProjLayer !== null) {
+          glProjLayer.fixedFoveation = value;
+        }
+        if (glBaseLayer !== null && glBaseLayer.fixedFoveation !== void 0) {
+          glBaseLayer.fixedFoveation = value;
+        }
+      };
+      this.hasDepthSensing = function() {
+        return depthSensing.texture !== null;
+      };
+      this.getDepthSensingMesh = function() {
+        return depthSensing.getMesh(cameraXR);
+      };
+      this.getCameraTexture = function(xrCamera) {
+        return cameraAccessTextures[xrCamera];
+      };
+      let onAnimationFrameCallback = null;
+      function onAnimationFrame(time, frame) {
+        pose = frame.getViewerPose(customReferenceSpace || referenceSpace);
+        xrFrame = frame;
+        if (pose !== null) {
+          const views = pose.views;
+          if (glBaseLayer !== null) {
+            renderer.setRenderTargetFramebuffer(newRenderTarget, glBaseLayer.framebuffer);
+            renderer.setRenderTarget(newRenderTarget);
+          }
+          let cameraXRNeedsUpdate = false;
+          if (views.length !== cameraXR.cameras.length) {
+            cameraXR.cameras.length = 0;
+            cameraXRNeedsUpdate = true;
+          }
+          for (let i = 0; i < views.length; i++) {
+            const view = views[i];
+            let viewport = null;
+            if (glBaseLayer !== null) {
+              viewport = glBaseLayer.getViewport(view);
+            } else {
+              const glSubImage = glBinding.getViewSubImage(glProjLayer, view);
+              viewport = glSubImage.viewport;
+              if (i === 0) {
+                renderer.setRenderTargetTextures(
+                  newRenderTarget,
+                  glSubImage.colorTexture,
+                  glSubImage.depthStencilTexture
+                );
+                renderer.setRenderTarget(newRenderTarget);
+              }
+            }
+            let camera = cameras[i];
+            if (camera === void 0) {
+              camera = new PerspectiveCamera();
+              camera.layers.enable(i);
+              camera.viewport = new Vector4();
+              cameras[i] = camera;
+            }
+            camera.matrix.fromArray(view.transform.matrix);
+            camera.matrix.decompose(camera.position, camera.quaternion, camera.scale);
+            camera.projectionMatrix.fromArray(view.projectionMatrix);
+            camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+            camera.viewport.set(viewport.x, viewport.y, viewport.width, viewport.height);
+            if (i === 0) {
+              cameraXR.matrix.copy(camera.matrix);
+              cameraXR.matrix.decompose(cameraXR.position, cameraXR.quaternion, cameraXR.scale);
+            }
+            if (cameraXRNeedsUpdate === true) {
+              cameraXR.cameras.push(camera);
+            }
+          }
+          const enabledFeatures = session.enabledFeatures;
+          const gpuDepthSensingEnabled = enabledFeatures && enabledFeatures.includes("depth-sensing") && session.depthUsage == "gpu-optimized";
+          if (gpuDepthSensingEnabled && supportsGlBinding) {
+            glBinding = scope.getBinding();
+            const depthData = glBinding.getDepthInformation(views[0]);
+            if (depthData && depthData.isValid && depthData.texture) {
+              depthSensing.init(depthData, session.renderState);
+            }
+          }
+          const cameraAccessEnabled = enabledFeatures && enabledFeatures.includes("camera-access");
+          if (cameraAccessEnabled && supportsGlBinding) {
+            renderer.state.unbindTexture();
+            glBinding = scope.getBinding();
+            for (let i = 0; i < views.length; i++) {
+              const camera = views[i].camera;
+              if (camera) {
+                let cameraTex = cameraAccessTextures[camera];
+                if (!cameraTex) {
+                  cameraTex = new ExternalTexture();
+                  cameraAccessTextures[camera] = cameraTex;
+                }
+                const glTexture = glBinding.getCameraImage(camera);
+                cameraTex.sourceTexture = glTexture;
+              }
+            }
+          }
+        }
+        for (let i = 0; i < controllers.length; i++) {
+          const inputSource = controllerInputSources[i];
+          const controller = controllers[i];
+          if (inputSource !== null && controller !== void 0) {
+            controller.update(inputSource, frame, customReferenceSpace || referenceSpace);
+          }
+        }
+        if (onAnimationFrameCallback) onAnimationFrameCallback(time, frame);
+        if (frame.detectedPlanes) {
+          scope.dispatchEvent({ type: "planesdetected", data: frame });
+        }
+        xrFrame = null;
+      }
+      const animation = new WebGLAnimation();
+      animation.setAnimationLoop(onAnimationFrame);
+      this.setAnimationLoop = function(callback) {
+        onAnimationFrameCallback = callback;
+      };
+      this.dispose = function() {
+      };
+    }
+  };
+  var _m12 = /* @__PURE__ */ new Matrix4();
+  var _m = /* @__PURE__ */ new Matrix3();
+  _m.set(-1, 0, 0, 0, 1, 0, 0, 0, 1);
+  function WebGLMaterials(renderer, properties) {
+    function refreshTransformUniform(map, uniform) {
+      if (map.matrixAutoUpdate === true) {
+        map.updateMatrix();
+      }
+      uniform.value.copy(map.matrix);
+    }
+    function refreshFogUniforms(uniforms, fog) {
+      fog.color.getRGB(uniforms.fogColor.value, getUnlitUniformColorSpace(renderer));
+      if (fog.isFog) {
+        uniforms.fogNear.value = fog.near;
+        uniforms.fogFar.value = fog.far;
+      } else if (fog.isFogExp2) {
+        uniforms.fogDensity.value = fog.density;
+      }
+    }
+    function refreshMaterialUniforms(uniforms, material, pixelRatio, height, transmissionRenderTarget) {
+      if (material.isNodeMaterial) {
+        material.uniformsNeedUpdate = false;
+      } else if (material.isMeshBasicMaterial) {
+        refreshUniformsCommon(uniforms, material);
+      } else if (material.isMeshLambertMaterial) {
+        refreshUniformsCommon(uniforms, material);
+        if (material.envMap) {
+          uniforms.envMapIntensity.value = material.envMapIntensity;
+        }
+      } else if (material.isMeshToonMaterial) {
+        refreshUniformsCommon(uniforms, material);
+        refreshUniformsToon(uniforms, material);
+      } else if (material.isMeshPhongMaterial) {
+        refreshUniformsCommon(uniforms, material);
+        refreshUniformsPhong(uniforms, material);
+        if (material.envMap) {
+          uniforms.envMapIntensity.value = material.envMapIntensity;
+        }
+      } else if (material.isMeshStandardMaterial) {
+        refreshUniformsCommon(uniforms, material);
+        refreshUniformsStandard(uniforms, material);
+        if (material.isMeshPhysicalMaterial) {
+          refreshUniformsPhysical(uniforms, material, transmissionRenderTarget);
+        }
+      } else if (material.isMeshMatcapMaterial) {
+        refreshUniformsCommon(uniforms, material);
+        refreshUniformsMatcap(uniforms, material);
+      } else if (material.isMeshDepthMaterial) {
+        refreshUniformsCommon(uniforms, material);
+      } else if (material.isMeshDistanceMaterial) {
+        refreshUniformsCommon(uniforms, material);
+        refreshUniformsDistance(uniforms, material);
+      } else if (material.isMeshNormalMaterial) {
+        refreshUniformsCommon(uniforms, material);
+      } else if (material.isLineBasicMaterial) {
+        refreshUniformsLine(uniforms, material);
+        if (material.isLineDashedMaterial) {
+          refreshUniformsDash(uniforms, material);
+        }
+      } else if (material.isPointsMaterial) {
+        refreshUniformsPoints(uniforms, material, pixelRatio, height);
+      } else if (material.isSpriteMaterial) {
+        refreshUniformsSprites(uniforms, material);
+      } else if (material.isShadowMaterial) {
+        uniforms.color.value.copy(material.color);
+        uniforms.opacity.value = material.opacity;
+      } else if (material.isShaderMaterial) {
+        material.uniformsNeedUpdate = false;
+      }
+    }
+    function refreshUniformsCommon(uniforms, material) {
+      uniforms.opacity.value = material.opacity;
+      if (material.color) {
+        uniforms.diffuse.value.copy(material.color);
+      }
+      if (material.emissive) {
+        uniforms.emissive.value.copy(material.emissive).multiplyScalar(material.emissiveIntensity);
+      }
+      if (material.map) {
+        uniforms.map.value = material.map;
+        refreshTransformUniform(material.map, uniforms.mapTransform);
+      }
+      if (material.alphaMap) {
+        uniforms.alphaMap.value = material.alphaMap;
+        refreshTransformUniform(material.alphaMap, uniforms.alphaMapTransform);
+      }
+      if (material.bumpMap) {
+        uniforms.bumpMap.value = material.bumpMap;
+        refreshTransformUniform(material.bumpMap, uniforms.bumpMapTransform);
+        uniforms.bumpScale.value = material.bumpScale;
+        if (material.side === BackSide) {
+          uniforms.bumpScale.value *= -1;
+        }
+      }
+      if (material.normalMap) {
+        uniforms.normalMap.value = material.normalMap;
+        refreshTransformUniform(material.normalMap, uniforms.normalMapTransform);
+        uniforms.normalScale.value.copy(material.normalScale);
+        if (material.side === BackSide) {
+          uniforms.normalScale.value.negate();
+        }
+      }
+      if (material.displacementMap) {
+        uniforms.displacementMap.value = material.displacementMap;
+        refreshTransformUniform(material.displacementMap, uniforms.displacementMapTransform);
+        uniforms.displacementScale.value = material.displacementScale;
+        uniforms.displacementBias.value = material.displacementBias;
+      }
+      if (material.emissiveMap) {
+        uniforms.emissiveMap.value = material.emissiveMap;
+        refreshTransformUniform(material.emissiveMap, uniforms.emissiveMapTransform);
+      }
+      if (material.specularMap) {
+        uniforms.specularMap.value = material.specularMap;
+        refreshTransformUniform(material.specularMap, uniforms.specularMapTransform);
+      }
+      if (material.alphaTest > 0) {
+        uniforms.alphaTest.value = material.alphaTest;
+      }
+      const materialProperties = properties.get(material);
+      const envMap = materialProperties.envMap;
+      const envMapRotation = materialProperties.envMapRotation;
+      if (envMap) {
+        uniforms.envMap.value = envMap;
+        uniforms.envMapRotation.value.setFromMatrix4(_m12.makeRotationFromEuler(envMapRotation)).transpose();
+        if (envMap.isCubeTexture && envMap.isRenderTargetTexture === false) {
+          uniforms.envMapRotation.value.premultiply(_m);
+        }
+        uniforms.reflectivity.value = material.reflectivity;
+        uniforms.ior.value = material.ior;
+        uniforms.refractionRatio.value = material.refractionRatio;
+      }
+      if (material.lightMap) {
+        uniforms.lightMap.value = material.lightMap;
+        uniforms.lightMapIntensity.value = material.lightMapIntensity;
+        refreshTransformUniform(material.lightMap, uniforms.lightMapTransform);
+      }
+      if (material.aoMap) {
+        uniforms.aoMap.value = material.aoMap;
+        uniforms.aoMapIntensity.value = material.aoMapIntensity;
+        refreshTransformUniform(material.aoMap, uniforms.aoMapTransform);
+      }
+    }
+    function refreshUniformsLine(uniforms, material) {
+      uniforms.diffuse.value.copy(material.color);
+      uniforms.opacity.value = material.opacity;
+      if (material.map) {
+        uniforms.map.value = material.map;
+        refreshTransformUniform(material.map, uniforms.mapTransform);
+      }
+    }
+    function refreshUniformsDash(uniforms, material) {
+      uniforms.dashSize.value = material.dashSize;
+      uniforms.totalSize.value = material.dashSize + material.gapSize;
+      uniforms.scale.value = material.scale;
+    }
+    function refreshUniformsPoints(uniforms, material, pixelRatio, height) {
+      uniforms.diffuse.value.copy(material.color);
+      uniforms.opacity.value = material.opacity;
+      uniforms.size.value = material.size * pixelRatio;
+      uniforms.scale.value = height * 0.5;
+      if (material.map) {
+        uniforms.map.value = material.map;
+        refreshTransformUniform(material.map, uniforms.uvTransform);
+      }
+      if (material.alphaMap) {
+        uniforms.alphaMap.value = material.alphaMap;
+        refreshTransformUniform(material.alphaMap, uniforms.alphaMapTransform);
+      }
+      if (material.alphaTest > 0) {
+        uniforms.alphaTest.value = material.alphaTest;
+      }
+    }
+    function refreshUniformsSprites(uniforms, material) {
+      uniforms.diffuse.value.copy(material.color);
+      uniforms.opacity.value = material.opacity;
+      uniforms.rotation.value = material.rotation;
+      if (material.map) {
+        uniforms.map.value = material.map;
+        refreshTransformUniform(material.map, uniforms.mapTransform);
+      }
+      if (material.alphaMap) {
+        uniforms.alphaMap.value = material.alphaMap;
+        refreshTransformUniform(material.alphaMap, uniforms.alphaMapTransform);
+      }
+      if (material.alphaTest > 0) {
+        uniforms.alphaTest.value = material.alphaTest;
+      }
+    }
+    function refreshUniformsPhong(uniforms, material) {
+      uniforms.specular.value.copy(material.specular);
+      uniforms.shininess.value = Math.max(material.shininess, 1e-4);
+    }
+    function refreshUniformsToon(uniforms, material) {
+      if (material.gradientMap) {
+        uniforms.gradientMap.value = material.gradientMap;
+      }
+    }
+    function refreshUniformsStandard(uniforms, material) {
+      uniforms.metalness.value = material.metalness;
+      if (material.metalnessMap) {
+        uniforms.metalnessMap.value = material.metalnessMap;
+        refreshTransformUniform(material.metalnessMap, uniforms.metalnessMapTransform);
+      }
+      uniforms.roughness.value = material.roughness;
+      if (material.roughnessMap) {
+        uniforms.roughnessMap.value = material.roughnessMap;
+        refreshTransformUniform(material.roughnessMap, uniforms.roughnessMapTransform);
+      }
+      if (material.envMap) {
+        uniforms.envMapIntensity.value = material.envMapIntensity;
+      }
+    }
+    function refreshUniformsPhysical(uniforms, material, transmissionRenderTarget) {
+      uniforms.ior.value = material.ior;
+      if (material.diffuseRoughness > 0) {
+        uniforms.diffuseRoughness.value = material.diffuseRoughness;
+        if (material.diffuseRoughnessMap) {
+          uniforms.diffuseRoughnessMap.value = material.diffuseRoughnessMap;
+          refreshTransformUniform(material.diffuseRoughnessMap, uniforms.diffuseRoughnessMapTransform);
+        }
+      }
+      if (material.sheen > 0) {
+        uniforms.sheenColor.value.copy(material.sheenColor).multiplyScalar(material.sheen);
+        uniforms.sheenRoughness.value = material.sheenRoughness;
+        if (material.sheenColorMap) {
+          uniforms.sheenColorMap.value = material.sheenColorMap;
+          refreshTransformUniform(material.sheenColorMap, uniforms.sheenColorMapTransform);
+        }
+        if (material.sheenRoughnessMap) {
+          uniforms.sheenRoughnessMap.value = material.sheenRoughnessMap;
+          refreshTransformUniform(material.sheenRoughnessMap, uniforms.sheenRoughnessMapTransform);
+        }
+      }
