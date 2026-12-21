@@ -1,0 +1,1000 @@
+      const a = te[0], b = te[1], c = te[2], d = te[3], e = te[4], f = te[5], g = te[6], h = te[7], i = te[8];
+      return a * e * i - a * f * h - b * d * i + b * f * g + c * d * h - c * e * g;
+    }
+    /**
+     * Inverts this matrix, using the [analytic method](https://en.wikipedia.org/wiki/Invertible_matrix#Analytic_solution).
+     * You can not invert with a determinant of zero. If you attempt this, the method produces
+     * a zero matrix instead.
+     *
+     * @return {Matrix3} A reference to this matrix.
+     */
+    invert() {
+      const te = this.elements, n11 = te[0], n21 = te[1], n31 = te[2], n12 = te[3], n22 = te[4], n32 = te[5], n13 = te[6], n23 = te[7], n33 = te[8], t11 = n33 * n22 - n32 * n23, t12 = n32 * n13 - n33 * n12, t13 = n23 * n12 - n22 * n13, det = n11 * t11 + n21 * t12 + n31 * t13;
+      if (det === 0) return this.set(0, 0, 0, 0, 0, 0, 0, 0, 0);
+      const detInv = 1 / det;
+      te[0] = t11 * detInv;
+      te[1] = (n31 * n23 - n33 * n21) * detInv;
+      te[2] = (n32 * n21 - n31 * n22) * detInv;
+      te[3] = t12 * detInv;
+      te[4] = (n33 * n11 - n31 * n13) * detInv;
+      te[5] = (n31 * n12 - n32 * n11) * detInv;
+      te[6] = t13 * detInv;
+      te[7] = (n21 * n13 - n23 * n11) * detInv;
+      te[8] = (n22 * n11 - n21 * n12) * detInv;
+      return this;
+    }
+    /**
+     * Transposes this matrix in place.
+     *
+     * @return {Matrix3} A reference to this matrix.
+     */
+    transpose() {
+      let tmp3;
+      const m = this.elements;
+      tmp3 = m[1];
+      m[1] = m[3];
+      m[3] = tmp3;
+      tmp3 = m[2];
+      m[2] = m[6];
+      m[6] = tmp3;
+      tmp3 = m[5];
+      m[5] = m[7];
+      m[7] = tmp3;
+      return this;
+    }
+    /**
+     * Computes the normal matrix which is the inverse transpose of the upper
+     * left 3x3 portion of the given 4x4 matrix.
+     *
+     * @param {Matrix4} matrix4 - The 4x4 matrix.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    getNormalMatrix(matrix4) {
+      return this.setFromMatrix4(matrix4).invert().transpose();
+    }
+    /**
+     * Transposes this matrix into the supplied array, and returns itself unchanged.
+     *
+     * @param {Array<number>} r - An array to store the transposed matrix elements.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    transposeIntoArray(r) {
+      const m = this.elements;
+      r[0] = m[0];
+      r[1] = m[3];
+      r[2] = m[6];
+      r[3] = m[1];
+      r[4] = m[4];
+      r[5] = m[7];
+      r[6] = m[2];
+      r[7] = m[5];
+      r[8] = m[8];
+      return this;
+    }
+    /**
+     * Sets the UV transform matrix from offset, repeat, rotation, and center.
+     *
+     * @param {number} tx - Offset x.
+     * @param {number} ty - Offset y.
+     * @param {number} sx - Repeat x.
+     * @param {number} sy - Repeat y.
+     * @param {number} rotation - Rotation, in radians. Positive values rotate counterclockwise.
+     * @param {number} cx - Center x of rotation.
+     * @param {number} cy - Center y of rotation
+     * @return {Matrix3} A reference to this matrix.
+     */
+    setUvTransform(tx, ty, sx, sy, rotation, cx, cy) {
+      const c = Math.cos(rotation);
+      const s = Math.sin(rotation);
+      this.set(
+        sx * c,
+        sx * s,
+        -sx * (c * cx + s * cy) + cx + tx,
+        -sy * s,
+        sy * c,
+        -sy * (-s * cx + c * cy) + cy + ty,
+        0,
+        0,
+        1
+      );
+      return this;
+    }
+    /**
+     * Scales this matrix with the given scalar values.
+     *
+     * @deprecated
+     * @param {number} sx - The amount to scale in the X axis.
+     * @param {number} sy - The amount to scale in the Y axis.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    scale(sx, sy) {
+      warnOnce("Matrix3: .scale() is deprecated. Use .makeScale() instead.");
+      this.premultiply(_m3.makeScale(sx, sy));
+      return this;
+    }
+    /**
+     * Rotates this matrix by the given angle.
+     *
+     * @deprecated
+     * @param {number} theta - The rotation in radians.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    rotate(theta) {
+      warnOnce("Matrix3: .rotate() is deprecated. Use .makeRotation() instead.");
+      this.premultiply(_m3.makeRotation(-theta));
+      return this;
+    }
+    /**
+     * Translates this matrix by the given scalar values.
+     *
+     * @deprecated
+     * @param {number} tx - The amount to translate in the X axis.
+     * @param {number} ty - The amount to translate in the Y axis.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    translate(tx, ty) {
+      warnOnce("Matrix3: .translate() is deprecated. Use .makeTranslation() instead.");
+      this.premultiply(_m3.makeTranslation(tx, ty));
+      return this;
+    }
+    // for 2D Transforms
+    /**
+     * Sets this matrix as a 2D translation transform.
+     *
+     * @param {number|Vector2} x - The amount to translate in the X axis or alternatively a translation vector.
+     * @param {number} y - The amount to translate in the Y axis.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    makeTranslation(x, y) {
+      if (x.isVector2) {
+        this.set(
+          1,
+          0,
+          x.x,
+          0,
+          1,
+          x.y,
+          0,
+          0,
+          1
+        );
+      } else {
+        this.set(
+          1,
+          0,
+          x,
+          0,
+          1,
+          y,
+          0,
+          0,
+          1
+        );
+      }
+      return this;
+    }
+    /**
+     * Sets this matrix as a 2D rotational transformation.
+     *
+     * @param {number} theta - The rotation in radians.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    makeRotation(theta) {
+      const c = Math.cos(theta);
+      const s = Math.sin(theta);
+      this.set(
+        c,
+        -s,
+        0,
+        s,
+        c,
+        0,
+        0,
+        0,
+        1
+      );
+      return this;
+    }
+    /**
+     * Sets this matrix as a 2D scale transform.
+     *
+     * @param {number} x - The amount to scale in the X axis.
+     * @param {number} y - The amount to scale in the Y axis.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    makeScale(x, y) {
+      this.set(
+        x,
+        0,
+        0,
+        0,
+        y,
+        0,
+        0,
+        0,
+        1
+      );
+      return this;
+    }
+    /**
+     * Returns `true` if this matrix is equal with the given one.
+     *
+     * @param {Matrix3} matrix - The matrix to test for equality.
+     * @return {boolean} Whether this matrix is equal with the given one.
+     */
+    equals(matrix) {
+      const te = this.elements;
+      const me = matrix.elements;
+      for (let i = 0; i < 9; i++) {
+        if (te[i] !== me[i]) return false;
+      }
+      return true;
+    }
+    /**
+     * Sets the elements of the matrix from the given array.
+     *
+     * @param {Array<number>} array - The matrix elements in column-major order.
+     * @param {number} [offset=0] - Index of the first element in the array.
+     * @return {Matrix3} A reference to this matrix.
+     */
+    fromArray(array, offset = 0) {
+      for (let i = 0; i < 9; i++) {
+        this.elements[i] = array[i + offset];
+      }
+      return this;
+    }
+    /**
+     * Writes the elements of this matrix to the given array. If no array is provided,
+     * the method returns a new instance.
+     *
+     * @param {Array<number>} [array=[]] - The target array holding the matrix elements in column-major order.
+     * @param {number} [offset=0] - Index of the first element in the array.
+     * @return {Array<number>} The matrix elements in column-major order.
+     */
+    toArray(array = [], offset = 0) {
+      const te = this.elements;
+      array[offset] = te[0];
+      array[offset + 1] = te[1];
+      array[offset + 2] = te[2];
+      array[offset + 3] = te[3];
+      array[offset + 4] = te[4];
+      array[offset + 5] = te[5];
+      array[offset + 6] = te[6];
+      array[offset + 7] = te[7];
+      array[offset + 8] = te[8];
+      return array;
+    }
+    /**
+     * Returns a matrix with copied values from this instance.
+     *
+     * @return {Matrix3} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().fromArray(this.elements);
+    }
+  };
+  var _m3 = /* @__PURE__ */ new Matrix3();
+  var LINEAR_REC709_TO_XYZ = /* @__PURE__ */ new Matrix3().set(
+    0.4123908,
+    0.3575843,
+    0.1804808,
+    0.212639,
+    0.7151687,
+    0.0721923,
+    0.0193308,
+    0.1191948,
+    0.9505322
+  );
+  var XYZ_TO_LINEAR_REC709 = /* @__PURE__ */ new Matrix3().set(
+    3.2409699,
+    -1.5373832,
+    -0.4986108,
+    -0.9692436,
+    1.8759675,
+    0.0415551,
+    0.0556301,
+    -0.203977,
+    1.0569715
+  );
+  function createColorManagement() {
+    const ColorManagement2 = {
+      enabled: true,
+      workingColorSpace: LinearSRGBColorSpace,
+      /**
+       * Implementations of supported color spaces.
+       *
+       * Required:
+       *	- primaries: chromaticity coordinates [ rx ry gx gy bx by ]
+       *	- whitePoint: reference white [ x y ]
+       *	- transfer: transfer function (pre-defined)
+       *	- toXYZ: Matrix3 RGB to XYZ transform
+       *	- fromXYZ: Matrix3 XYZ to RGB transform
+       *	- luminanceCoefficients: RGB luminance coefficients
+       *
+       * Optional:
+       *  - outputColorSpaceConfig: { drawingBufferColorSpace: ColorSpace, toneMappingMode: 'extended' | 'standard' }
+       *  - workingColorSpaceConfig: { unpackColorSpace: ColorSpace }
+       *
+       * Reference:
+       * - https://www.russellcottrell.com/photo/matrixCalculator.htm
+       */
+      spaces: {},
+      convert: function(color, sourceColorSpace, targetColorSpace) {
+        if (this.enabled === false || sourceColorSpace === targetColorSpace || !sourceColorSpace || !targetColorSpace) {
+          return color;
+        }
+        if (this.spaces[sourceColorSpace].transfer === SRGBTransfer) {
+          color.r = SRGBToLinear(color.r);
+          color.g = SRGBToLinear(color.g);
+          color.b = SRGBToLinear(color.b);
+        }
+        if (this.spaces[sourceColorSpace].primaries !== this.spaces[targetColorSpace].primaries) {
+          color.applyMatrix3(this.spaces[sourceColorSpace].toXYZ);
+          color.applyMatrix3(this.spaces[targetColorSpace].fromXYZ);
+        }
+        if (this.spaces[targetColorSpace].transfer === SRGBTransfer) {
+          color.r = LinearToSRGB(color.r);
+          color.g = LinearToSRGB(color.g);
+          color.b = LinearToSRGB(color.b);
+        }
+        return color;
+      },
+      workingToColorSpace: function(color, targetColorSpace) {
+        return this.convert(color, this.workingColorSpace, targetColorSpace);
+      },
+      colorSpaceToWorking: function(color, sourceColorSpace) {
+        return this.convert(color, sourceColorSpace, this.workingColorSpace);
+      },
+      getPrimaries: function(colorSpace) {
+        return this.spaces[colorSpace].primaries;
+      },
+      getTransfer: function(colorSpace) {
+        if (colorSpace === NoColorSpace) return LinearTransfer;
+        return this.spaces[colorSpace].transfer;
+      },
+      getToneMappingMode: function(colorSpace) {
+        return this.spaces[colorSpace].outputColorSpaceConfig.toneMappingMode || "standard";
+      },
+      getLuminanceCoefficients: function(target, colorSpace = this.workingColorSpace) {
+        return target.fromArray(this.spaces[colorSpace].luminanceCoefficients);
+      },
+      define: function(colorSpaces) {
+        Object.assign(this.spaces, colorSpaces);
+      },
+      // Internal APIs
+      _getMatrix: function(targetMatrix, sourceColorSpace, targetColorSpace) {
+        return targetMatrix.copy(this.spaces[targetColorSpace].fromXYZ).multiply(this.spaces[sourceColorSpace].toXYZ);
+      },
+      _getDrawingBufferColorSpace: function(colorSpace) {
+        return this.spaces[colorSpace].outputColorSpaceConfig.drawingBufferColorSpace;
+      },
+      _getUnpackColorSpace: function(colorSpace = this.workingColorSpace) {
+        return this.spaces[colorSpace].workingColorSpaceConfig.unpackColorSpace;
+      }
+    };
+    const REC709_PRIMARIES = [0.64, 0.33, 0.3, 0.6, 0.15, 0.06];
+    const REC709_LUMINANCE_COEFFICIENTS = [0.2126, 0.7152, 0.0722];
+    const D65 = [0.3127, 0.329];
+    ColorManagement2.define({
+      [LinearSRGBColorSpace]: {
+        primaries: REC709_PRIMARIES,
+        whitePoint: D65,
+        transfer: LinearTransfer,
+        toXYZ: LINEAR_REC709_TO_XYZ,
+        fromXYZ: XYZ_TO_LINEAR_REC709,
+        luminanceCoefficients: REC709_LUMINANCE_COEFFICIENTS,
+        workingColorSpaceConfig: { unpackColorSpace: SRGBColorSpace },
+        outputColorSpaceConfig: { drawingBufferColorSpace: SRGBColorSpace }
+      },
+      [SRGBColorSpace]: {
+        primaries: REC709_PRIMARIES,
+        whitePoint: D65,
+        transfer: SRGBTransfer,
+        toXYZ: LINEAR_REC709_TO_XYZ,
+        fromXYZ: XYZ_TO_LINEAR_REC709,
+        luminanceCoefficients: REC709_LUMINANCE_COEFFICIENTS,
+        outputColorSpaceConfig: { drawingBufferColorSpace: SRGBColorSpace }
+      }
+    });
+    return ColorManagement2;
+  }
+  var ColorManagement = /* @__PURE__ */ createColorManagement();
+  function SRGBToLinear(c) {
+    return c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4);
+  }
+  function LinearToSRGB(c) {
+    return c < 31308e-7 ? c * 12.92 : 1.055 * Math.pow(c, 0.41666) - 0.055;
+  }
+  var _canvas;
+  var ImageUtils = class {
+    /**
+     * Returns a data URI containing a representation of the given image.
+     *
+     * @param {(HTMLImageElement|HTMLCanvasElement)} image - The image object.
+     * @param {string} [type='image/png'] - Indicates the image format.
+     * @return {string} The data URI.
+     */
+    static getDataURL(image, type = "image/png") {
+      if (/^data:/i.test(image.src)) {
+        return image.src;
+      }
+      if (typeof HTMLCanvasElement === "undefined") {
+        return image.src;
+      }
+      let canvas;
+      if (image instanceof HTMLCanvasElement) {
+        canvas = image;
+      } else {
+        if (_canvas === void 0) _canvas = createElementNS("canvas");
+        _canvas.width = image.width;
+        _canvas.height = image.height;
+        const context = _canvas.getContext("2d");
+        if (image instanceof ImageData) {
+          context.putImageData(image, 0, 0);
+        } else {
+          context.drawImage(image, 0, 0, image.width, image.height);
+        }
+        canvas = _canvas;
+      }
+      return canvas.toDataURL(type);
+    }
+    /**
+     * Converts the given sRGB image data to linear color space.
+     *
+     * @param {(HTMLImageElement|HTMLCanvasElement|ImageBitmap|Object)} image - The image object.
+     * @return {HTMLCanvasElement|Object} The converted image.
+     */
+    static sRGBToLinear(image) {
+      if (typeof HTMLImageElement !== "undefined" && image instanceof HTMLImageElement || typeof HTMLCanvasElement !== "undefined" && image instanceof HTMLCanvasElement || typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) {
+        const canvas = createElementNS("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0, image.width, image.height);
+        const imageData = context.getImageData(0, 0, image.width, image.height);
+        const data = imageData.data;
+        for (let i = 0; i < data.length; i++) {
+          data[i] = SRGBToLinear(data[i] / 255) * 255;
+        }
+        context.putImageData(imageData, 0, 0);
+        return canvas;
+      } else if (image.data) {
+        const data = image.data.slice(0);
+        for (let i = 0; i < data.length; i++) {
+          if (data instanceof Uint8Array || data instanceof Uint8ClampedArray) {
+            data[i] = Math.floor(SRGBToLinear(data[i] / 255) * 255);
+          } else {
+            data[i] = SRGBToLinear(data[i]);
+          }
+        }
+        return {
+          data,
+          width: image.width,
+          height: image.height
+        };
+      } else {
+        warn("ImageUtils.sRGBToLinear(): Unsupported image type. No color space conversion applied.");
+        return image;
+      }
+    }
+  };
+  var _sourceId = 0;
+  var TextureSource = class {
+    /**
+     * Constructs a new texture source.
+     *
+     * @param {any} [data=null] - The data definition of a texture.
+     */
+    constructor(data = null) {
+      this.isTextureSource = true;
+      Object.defineProperty(this, "id", { value: _sourceId++ });
+      this.uuid = generateUUID();
+      this.data = data;
+      this.dataReady = true;
+      this.version = 0;
+    }
+    /**
+     * Returns the dimensions of the source into the given target vector.
+     *
+     * @param {(Vector2|Vector3)} target - The target object the result is written into.
+     * @return {(Vector2|Vector3)} The dimensions of the source.
+     */
+    getSize(target) {
+      const data = this.data;
+      if (typeof HTMLVideoElement !== "undefined" && data instanceof HTMLVideoElement) {
+        target.set(data.videoWidth, data.videoHeight, 0);
+      } else if (typeof VideoFrame !== "undefined" && data instanceof VideoFrame) {
+        target.set(data.displayWidth, data.displayHeight, 0);
+      } else if (data !== null) {
+        target.set(data.width || 0, data.height || 0, data.depth || 0);
+      } else {
+        target.set(0, 0, 0);
+      }
+      return target;
+    }
+    /**
+     * When the property is set to `true`, the engine allocates the memory
+     * for the texture (if necessary) and triggers the actual texture upload
+     * to the GPU next time the source is used.
+     *
+     * @type {boolean}
+     * @default false
+     * @param {boolean} value
+     */
+    set needsUpdate(value) {
+      if (value === true) this.version++;
+    }
+    /**
+     * Serializes the source into JSON.
+     *
+     * @param {?(Object|string)} meta - An optional value holding meta information about the serialization.
+     * @return {Object} A JSON object representing the serialized source.
+     * @see {@link ObjectLoader#parse}
+     */
+    toJSON(meta) {
+      const isRootObject = meta === void 0 || typeof meta === "string";
+      if (!isRootObject && meta.images[this.uuid] !== void 0) {
+        return meta.images[this.uuid];
+      }
+      const output = {
+        uuid: this.uuid,
+        url: ""
+      };
+      const data = this.data;
+      if (data !== null) {
+        let url;
+        if (Array.isArray(data)) {
+          url = [];
+          for (let i = 0, l = data.length; i < l; i++) {
+            if (data[i].isDataTexture) {
+              url.push(serializeImage(data[i].image));
+            } else {
+              url.push(serializeImage(data[i]));
+            }
+          }
+        } else {
+          url = serializeImage(data);
+        }
+        output.url = url;
+      }
+      if (!isRootObject) {
+        meta.images[this.uuid] = output;
+      }
+      return output;
+    }
+  };
+  function serializeImage(image) {
+    if (typeof HTMLImageElement !== "undefined" && image instanceof HTMLImageElement || typeof HTMLCanvasElement !== "undefined" && image instanceof HTMLCanvasElement || typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) {
+      return ImageUtils.getDataURL(image);
+    } else {
+      if (image.data) {
+        return {
+          data: Array.from(image.data),
+          width: image.width,
+          height: image.height,
+          type: image.data.constructor.name
+        };
+      } else {
+        warn("Texture: Unable to serialize Texture.");
+        return {};
+      }
+    }
+  }
+  var Source = class extends TextureSource {
+    /**
+     * Constructs a new texture source.
+     *
+     * @param {any} [data=null] - The data definition of a texture.
+     * @deprecated since r186. Use {@link TextureSource} instead.
+     */
+    constructor(data = null) {
+      warnOnce('Source: "Source" has been renamed to "TextureSource". Please update your code to use "THREE.TextureSource" instead.');
+      super(data);
+      this.isSource = true;
+    }
+  };
+  var _textureId = 0;
+  var _tempVec3 = /* @__PURE__ */ new Vector3();
+  var Texture = class _Texture extends EventDispatcher {
+    /**
+     * Constructs a new texture.
+     *
+     * @param {?Object} [image=Texture.DEFAULT_IMAGE] - The image holding the texture data.
+     * @param {number} [mapping=Texture.DEFAULT_MAPPING] - The texture mapping.
+     * @param {number} [wrapS=ClampToEdgeWrapping] - The wrapS value.
+     * @param {number} [wrapT=ClampToEdgeWrapping] - The wrapT value.
+     * @param {number} [magFilter=LinearFilter] - The mag filter value.
+     * @param {number} [minFilter=LinearMipmapLinearFilter] - The min filter value.
+     * @param {number} [format=RGBAFormat] - The texture format.
+     * @param {number} [type=UnsignedByteType] - The texture type.
+     * @param {number} [anisotropy=Texture.DEFAULT_ANISOTROPY] - The anisotropy value.
+     * @param {string} [colorSpace=NoColorSpace] - The color space.
+     */
+    constructor(image = _Texture.DEFAULT_IMAGE, mapping = _Texture.DEFAULT_MAPPING, wrapS = ClampToEdgeWrapping, wrapT = ClampToEdgeWrapping, magFilter = LinearFilter, minFilter = LinearMipmapLinearFilter, format = RGBAFormat, type = UnsignedByteType, anisotropy = _Texture.DEFAULT_ANISOTROPY, colorSpace = NoColorSpace) {
+      super();
+      this.isTexture = true;
+      Object.defineProperty(this, "id", { value: _textureId++ });
+      this.uuid = generateUUID();
+      this.name = "";
+      this.source = new TextureSource(image);
+      this.mipmaps = [];
+      this.mapping = mapping;
+      this.channel = 0;
+      this.wrapS = wrapS;
+      this.wrapT = wrapT;
+      this.magFilter = magFilter;
+      this.minFilter = minFilter;
+      this.anisotropy = anisotropy;
+      this.format = format;
+      this.internalFormat = null;
+      this.type = type;
+      this.offset = new Vector2(0, 0);
+      this.repeat = new Vector2(1, 1);
+      this.center = new Vector2(0, 0);
+      this.rotation = 0;
+      this.matrixAutoUpdate = true;
+      this.matrix = new Matrix3();
+      this.generateMipmaps = true;
+      this.mipmapsAutoUpdate = true;
+      this.premultiplyAlpha = false;
+      this.flipY = true;
+      this.unpackAlignment = 4;
+      this.colorSpace = colorSpace;
+      this.userData = {};
+      this.updateRanges = [];
+      this.version = 0;
+      this.onUpdate = null;
+      this.renderTarget = null;
+      this.isRenderTargetTexture = false;
+      this.isArrayTexture = image && image.depth && image.depth > 1 ? true : false;
+      this.pmremVersion = 0;
+      this.isPMREMTexture = false;
+      this.normalized = false;
+    }
+    /**
+     * The width of the texture in pixels.
+     */
+    get width() {
+      return this.source.getSize(_tempVec3).x;
+    }
+    /**
+     * The height of the texture in pixels.
+     */
+    get height() {
+      return this.source.getSize(_tempVec3).y;
+    }
+    /**
+     * The depth of the texture in pixels.
+     */
+    get depth() {
+      return this.source.getSize(_tempVec3).z;
+    }
+    /**
+     * The image object holding the texture data.
+     *
+     * @type {?Object}
+     */
+    get image() {
+      return this.source.data;
+    }
+    set image(value) {
+      this.source.data = value;
+    }
+    /**
+     * Updates the texture transformation matrix from the properties {@link Texture#offset},
+     * {@link Texture#repeat}, {@link Texture#rotation}, and {@link Texture#center}.
+     */
+    updateMatrix() {
+      this.matrix.setUvTransform(this.offset.x, this.offset.y, this.repeat.x, this.repeat.y, this.rotation, this.center.x, this.center.y);
+    }
+    /**
+     * Adds a range of data in the data texture to be updated on the GPU.
+     *
+     * @param {number} start - Position at which to start update.
+     * @param {number} count - The number of components to update.
+     */
+    addUpdateRange(start, count) {
+      this.updateRanges.push({ start, count });
+    }
+    /**
+     * Clears the update ranges.
+     */
+    clearUpdateRanges() {
+      this.updateRanges.length = 0;
+    }
+    /**
+     * Returns a new texture with copied values from this instance.
+     *
+     * @return {Texture} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+    /**
+     * Copies the values of the given texture to this instance.
+     *
+     * @param {Texture} source - The texture to copy.
+     * @return {Texture} A reference to this instance.
+     */
+    copy(source) {
+      this.name = source.name;
+      this.source = source.source;
+      this.mipmaps = source.mipmaps.slice(0);
+      this.mapping = source.mapping;
+      this.channel = source.channel;
+      this.wrapS = source.wrapS;
+      this.wrapT = source.wrapT;
+      this.magFilter = source.magFilter;
+      this.minFilter = source.minFilter;
+      this.anisotropy = source.anisotropy;
+      this.format = source.format;
+      this.internalFormat = source.internalFormat;
+      this.type = source.type;
+      this.normalized = source.normalized;
+      this.offset.copy(source.offset);
+      this.repeat.copy(source.repeat);
+      this.center.copy(source.center);
+      this.rotation = source.rotation;
+      this.matrixAutoUpdate = source.matrixAutoUpdate;
+      this.matrix.copy(source.matrix);
+      this.generateMipmaps = source.generateMipmaps;
+      this.mipmapsAutoUpdate = source.mipmapsAutoUpdate;
+      this.premultiplyAlpha = source.premultiplyAlpha;
+      this.flipY = source.flipY;
+      this.unpackAlignment = source.unpackAlignment;
+      this.colorSpace = source.colorSpace;
+      this.renderTarget = source.renderTarget;
+      this.isRenderTargetTexture = source.isRenderTargetTexture;
+      this.isPMREMTexture = source.isPMREMTexture;
+      this.isArrayTexture = source.isArrayTexture;
+      this.userData = JSON.parse(JSON.stringify(source.userData));
+      this.needsUpdate = true;
+      return this;
+    }
+    /**
+     * Sets this texture's properties based on `values`.
+     * @param {Object} values - A container with texture parameters.
+     */
+    setValues(values) {
+      for (const key in values) {
+        const newValue = values[key];
+        if (newValue === void 0) {
+          warn(`Texture.setValues(): parameter '${key}' has value of undefined.`);
+          continue;
+        }
+        const currentValue = this[key];
+        if (currentValue === void 0) {
+          warn(`Texture.setValues(): property '${key}' does not exist.`);
+          continue;
+        }
+        if (currentValue && newValue && (currentValue.isVector2 && newValue.isVector2)) {
+          currentValue.copy(newValue);
+        } else if (currentValue && newValue && (currentValue.isVector3 && newValue.isVector3)) {
+          currentValue.copy(newValue);
+        } else if (currentValue && newValue && (currentValue.isMatrix3 && newValue.isMatrix3)) {
+          currentValue.copy(newValue);
+        } else {
+          this[key] = newValue;
+        }
+      }
+    }
+    /**
+     * Serializes the texture into JSON.
+     *
+     * @param {?(Object|string)} meta - An optional value holding meta information about the serialization.
+     * @return {Object} A JSON object representing the serialized texture.
+     * @see {@link ObjectLoader#parse}
+     */
+    toJSON(meta) {
+      const isRootObject = meta === void 0 || typeof meta === "string";
+      if (!isRootObject && meta.textures[this.uuid] !== void 0) {
+        return meta.textures[this.uuid];
+      }
+      const output = {
+        metadata: {
+          version: 4.7,
+          type: "Texture",
+          generator: "Texture.toJSON"
+        },
+        uuid: this.uuid,
+        name: this.name,
+        image: this.source.toJSON(meta).uuid,
+        mapping: this.mapping,
+        channel: this.channel,
+        repeat: [this.repeat.x, this.repeat.y],
+        offset: [this.offset.x, this.offset.y],
+        center: [this.center.x, this.center.y],
+        rotation: this.rotation,
+        wrap: [this.wrapS, this.wrapT],
+        format: this.format,
+        internalFormat: this.internalFormat,
+        type: this.type,
+        normalized: this.normalized,
+        colorSpace: this.colorSpace,
+        minFilter: this.minFilter,
+        magFilter: this.magFilter,
+        anisotropy: this.anisotropy,
+        flipY: this.flipY,
+        generateMipmaps: this.generateMipmaps,
+        mipmapsAutoUpdate: this.mipmapsAutoUpdate,
+        premultiplyAlpha: this.premultiplyAlpha,
+        unpackAlignment: this.unpackAlignment
+      };
+      if (Object.keys(this.userData).length > 0) output.userData = this.userData;
+      if (!isRootObject) {
+        meta.textures[this.uuid] = output;
+      }
+      return output;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     *
+     * Textures that belong to a render target are managed by the render target.
+     * Calling this method on such a texture only dispatches the dispose event but
+     * does not free any GPU resources. Use {@link RenderTarget#dispose} instead.
+     *
+     * @fires Texture#dispose
+     */
+    dispose() {
+      this.dispatchEvent({ type: "dispose" });
+    }
+    /**
+     * Transforms the given uv vector with the textures uv transformation matrix.
+     *
+     * @param {Vector2} uv - The uv vector.
+     * @return {Vector2} The transformed uv vector.
+     */
+    transformUv(uv) {
+      if (this.mapping !== UVMapping) return uv;
+      uv.applyMatrix3(this.matrix);
+      if (uv.x < 0 || uv.x > 1) {
+        switch (this.wrapS) {
+          case RepeatWrapping:
+            uv.x = uv.x - Math.floor(uv.x);
+            break;
+          case ClampToEdgeWrapping:
+            uv.x = uv.x < 0 ? 0 : 1;
+            break;
+          case MirroredRepeatWrapping:
+            if (Math.abs(Math.floor(uv.x) % 2) === 1) {
+              uv.x = Math.ceil(uv.x) - uv.x;
+            } else {
+              uv.x = uv.x - Math.floor(uv.x);
+            }
+            break;
+        }
+      }
+      if (uv.y < 0 || uv.y > 1) {
+        switch (this.wrapT) {
+          case RepeatWrapping:
+            uv.y = uv.y - Math.floor(uv.y);
+            break;
+          case ClampToEdgeWrapping:
+            uv.y = uv.y < 0 ? 0 : 1;
+            break;
+          case MirroredRepeatWrapping:
+            if (Math.abs(Math.floor(uv.y) % 2) === 1) {
+              uv.y = Math.ceil(uv.y) - uv.y;
+            } else {
+              uv.y = uv.y - Math.floor(uv.y);
+            }
+            break;
+        }
+      }
+      if (this.flipY) {
+        uv.y = 1 - uv.y;
+      }
+      return uv;
+    }
+    /**
+     * Setting this property to `true` indicates the engine the texture
+     * must be updated in the next render. This triggers a texture upload
+     * to the GPU and ensures correct texture parameter configuration.
+     *
+     * @type {boolean}
+     * @default false
+     * @param {boolean} value
+     */
+    set needsUpdate(value) {
+      if (value === true) {
+        this.version++;
+        this.source.needsUpdate = true;
+      }
+    }
+    /**
+     * Setting this property to `true` indicates the engine the PMREM
+     * must be regenerated.
+     *
+     * @type {boolean}
+     * @default false
+     * @param {boolean} value
+     */
+    set needsPMREMUpdate(value) {
+      if (value === true) {
+        this.pmremVersion++;
+      }
+    }
+  };
+  Texture.DEFAULT_IMAGE = null;
+  Texture.DEFAULT_MAPPING = UVMapping;
+  Texture.DEFAULT_ANISOTROPY = 1;
+  var Vector4 = class {
+    static {
+      this.prototype.isVector4 = true;
+    }
+    /**
+     * Constructs a new 4D vector.
+     *
+     * @param {number} [x=0] - The x value of this vector.
+     * @param {number} [y=0] - The y value of this vector.
+     * @param {number} [z=0] - The z value of this vector.
+     * @param {number} [w=1] - The w value of this vector.
+     */
+    constructor(x = 0, y = 0, z = 0, w = 1) {
+      this.x = x;
+      this.y = y;
+      this.z = z;
+      this.w = w;
+    }
+    /**
+     * Alias for {@link Vector4#z}.
+     *
+     * @type {number}
+     */
+    get width() {
+      return this.z;
+    }
+    set width(value) {
+      this.z = value;
+    }
+    /**
+     * Alias for {@link Vector4#w}.
+     *
+     * @type {number}
+     */
+    get height() {
+      return this.w;
+    }
+    set height(value) {
+      this.w = value;
+    }
+    /**
+     * Sets the vector components.
+     *
+     * @param {number} x - The value of the x component.
+     * @param {number} y - The value of the y component.
+     * @param {number} z - The value of the z component.
+     * @param {number} w - The value of the w component.
+     * @return {Vector4} A reference to this vector.
+     */
+    set(x, y, z, w) {
+      this.x = x;
+      this.y = y;
+      this.z = z;
+      this.w = w;
+      return this;
+    }
+    /**
+     * Sets the vector components to the same value.
+     *
+     * @param {number} scalar - The value to set for all vector components.
+     * @return {Vector4} A reference to this vector.
+     */
+    setScalar(scalar) {
+      this.x = scalar;
+      this.y = scalar;
+      this.z = scalar;
+      this.w = scalar;
+      return this;
+    }
+    /**
+     * Sets the vector's x component to the given value
+     *
+     * @param {number} x - The value to set.
+     * @return {Vector4} A reference to this vector.
+     */
+    setX(x) {
+      this.x = x;
+      return this;
+    }
