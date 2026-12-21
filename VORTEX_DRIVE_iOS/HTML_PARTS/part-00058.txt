@@ -1,0 +1,1000 @@
+            cacheFog(back);
+            renderer.setRenderTarget(mirrorTarget);
+            if (rear === "full") renderer.render(world, back);
+            else updForest.renderRear(renderer, back, compact);
+          } finally {
+            lightUniforms.fogLimit.value = fog;
+            lightUniforms.fogSamples.value = samples;
+          }
+        }
+      }
+      updateCar2.pose = poseDriver;
+      updateCar2.setMirrors = (cm, percent) => {
+        const rise = cm * 0.01;
+        for (const { pivot, k, home } of doorPivots) {
+          pivot.position.set(home.x - k * (0.039 / 0.241) * rise, home.y + rise, home.z + 0.268 / 0.241 * rise);
+          pivot.scale.setScalar(percent * 0.01);
+        }
+      };
+      updateCar2.movingParts = [rim, ...moveHands.parts, parkLever, shift];
+      updateCar2.step = swing.step;
+      updateCar2.reset = () => {
+        for (const entry of weakMaps) entry.valid = false;
+        swing.reset();
+      };
+      updateCar2.checkpoint = swing.checkpoint;
+      return updateCar2;
+    }
+    function buildCabinDepthBatches(root, lights) {
+      const layer = 28, limit = 48, sources = [], bucket = /* @__PURE__ */ new Map();
+      root.updateWorldMatrix(true, true);
+      root.traverseVisible((o) => {
+        if (!o.isMesh || !o.castShadow || o.isSkinnedMesh || o.isInstancedMesh || o.isBatchedMesh || o.morphTargetInfluences || o.customDepthMaterial || o.layers.mask !== 1) return;
+        const g = o.geometry, m = o.material, p = g.attributes.position;
+        if (!m || Array.isArray(m) || !m.visible || m.wireframe || m.alphaTest || m.alphaToCoverage || m.displacementMap || m.transparent || m.clippingPlanes || m.shadowSide != null || !p || !(p.array instanceof Float32Array) || p.itemSize !== 3 || p.normalized || p.isInterleavedBufferAttribute || p.usage !== T.StaticDrawUsage || p.count > 4096 || g.drawRange.start || isFinite(g.drawRange.count) || o.matrixWorld.determinant() <= 0) return;
+        if (!bucket.has(m.side)) bucket.set(m.side, []);
+        bucket.get(m.side).push(o);
+      });
+      const group2 = new T.Group(), used = new Int16Array(8192), remap = new Uint32Array(4096);
+      group2.name = "Cabin depth batches";
+      group2.visible = false;
+      for (const [side, list] of bucket) {
+        for (let j = 0; j < list.length; j += limit) {
+          const parts = list.slice(j, j + limit);
+          if (parts.length < 3) continue;
+          let vertices = 0, count = 0;
+          for (const { geometry: g } of parts) {
+            vertices += g.attributes.position.count;
+            count += g.index ? g.index.count : g.attributes.position.count;
+          }
+          const xyz = new Float32Array(3 * vertices), part = new Uint8Array(vertices);
+          const ids = vertices > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+          let base = 0, n = 0;
+          for (let k = 0; k < parts.length; k++) {
+            const g = parts[k].geometry, p = g.attributes.position, idx = g.index;
+            const bits = new Uint32Array(p.array.buffer, p.array.byteOffset, p.array.length);
+            used.fill(-1);
+            for (let v = 0; v < p.count; v++) {
+              const i = 3 * v, x = bits[i], y = bits[i + 1], z = bits[i + 2];
+              let hash = Math.imul(x, 131) ^ Math.imul(y, 65521) ^ Math.imul(z, 2654435761);
+              hash = (hash ^ hash >>> 16) & used.length - 1;
+              let prev;
+              while ((prev = used[hash]) >= 0) {
+                const a = 3 * prev;
+                if (bits[a] === x && bits[a + 1] === y && bits[a + 2] === z) break;
+                hash = hash + 1 & used.length - 1;
+              }
+              if (prev < 0) {
+                used[hash] = v;
+                xyz[3 * base] = p.array[i];
+                xyz[3 * base + 1] = p.array[i + 1];
+                xyz[3 * base + 2] = p.array[i + 2];
+                part[base] = k;
+                remap[v] = base++;
+              } else remap[v] = remap[prev];
+            }
+            if (idx) for (let q = 0; q < idx.count; q++) ids[n++] = remap[idx.array[q]];
+            else for (let q = 0; q < p.count; q++) ids[n++] = remap[q];
+          }
+          const geometry = new T.BufferGeometry();
+          geometry.setAttribute("position", new T.BufferAttribute(xyz.slice(0, 3 * base), 3));
+          geometry.setAttribute("cabinPart", new T.BufferAttribute(part.slice(0, base), 1));
+          geometry.setIndex(new T.BufferAttribute(base < 65536 && ids.BYTES_PER_ELEMENT === 4 ? new Uint16Array(ids) : ids, 1));
+          const matrices = new Float32Array(16 * limit), mv = new T.Matrix4();
+          const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ side }));
+          mesh.castShadow = true;
+          mesh.layers.set(layer);
+          mesh.frustumCulled = false;
+          mesh.customDepthMaterial = new T.ShaderMaterial({
+            uniforms: { partView: { value: matrices } },
+            vertexShader: `
+         attribute float cabinPart;
+         uniform mat4 partView[${limit}];
+         void main(){
+           vec4 mvPosition=partView[int(cabinPart)]*vec4(position,1.);
+           gl_Position=projectionMatrix*mvPosition;
+         }`,
+            fragmentShader: "void main(){gl_FragColor=vec4(1.);}"
+          });
+          mesh.onBeforeShadow = (_renderer, _object, _camera2, shadowCamera) => {
+            for (let p = 0; p < parts.length; p++) {
+              mv.multiplyMatrices(shadowCamera.matrixWorldInverse, parts[p].matrixWorld);
+              mv.toArray(matrices, p * 16);
+            }
+          };
+          group2.add(mesh);
+          sources.push(...parts);
+        }
+      }
+      room.add(group2);
+      for (const light of lights) light.shadow.camera.layers.enable(layer);
+      return (enabled) => {
+        if (group2.visible === enabled) return;
+        for (const source of sources) source.castShadow = !enabled;
+        group2.visible = enabled;
+      };
+    }
+    function skyDome() {
+      const sky = piece(world, new T.SphereGeometry(114, 52, 24), new T.ShaderMaterial({
+        uniforms: { ...lightUniforms },
+        side: T.BackSide,
+        depthWrite: false,
+        vertexShader: `varying vec3 cloud;void main(){ cloud=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);gl_Position.z=gl_Position.w;}`,
+        fragmentShader: WORLD_LIGHT + `
+  varying vec3 cloud;
+  // No painted skyline. The sky is the same column of air as a
+  // distant tree, evaluated just beyond the fog cutoff.
+  void main(){
+   vec3 d=normalize(cloud);
+   gl_FragColor=vec4(winterFog(vec3(0.),cameraPosition+d*(fogLimit>100.?${112 + forwardLampExtra}.:112.)),1.);
+  }`
+      }));
+      sky.frustumCulled = false;
+      sky.renderOrder = 10;
+    }
+    skyDome();
+    const paneLightGLSL = phoneLayout ? "" : `
+uniform vec4 wetSource[3];
+uniform vec4 wetSpectrum[3];
+vec3 wetLight(vec3 point,vec3 ray,vec2 slope,vec3 fine,vec4 moist,float trace,float frost){
+  float edge=min(1.,length(slope)*2.65);
+  float liquid=min(1.,moist.g+.58*moist.b+edge);
+  float bead=min(1.,liquid+fine.z);
+  float veil=.085*frost+.086*moist.a+.06*trace;
+  if(bead+veil<.001)return vec3(0.);
+  const vec3 upPane=vec3(0.,${cos(paneTilt)},${sin(paneTilt)});
+  const vec3 normal=vec3(0.,${sin(paneTilt)},-${cos(paneTilt)});
+  // Slope is the gradient of the wet height map. Each meniscus bends
+  // a slightly different ray. Small fixed beads carry their own gradients.
+  vec2 deflect=slope*(1.55-.71*moist.b)+fine.xy*(1.-liquid)*.76;
+  vec3 bent=normalize(ray+vec3(deflect.x,0.,0.)+upPane*deflect.y);
+  vec3 shine=vec3(0.);
+  for(int j=0;j<3;j++){
+    if(wetSource[j].w<=0.)continue;
+    vec3 toLamp=wetSource[j].xyz-point;
+    vec3 L=toLamp*inversesqrt(max(.01,dot(toLamp,toLamp)));
+    float incidence=smoothstep(.035,.65,dot(normal,L));
+    float front=clamp(dot(ray,L),0.,1.);
+    float wing=front*front;
+    float align=max(0.,1.-dot(bent,L));
+    float spot=1./(1.+126.*align);
+    float off=max(0.,1.-front);
+    float spread=1./(1.+8.*off);
+    // The unresolved beads still have a bright crescent facing the lamp.
+    vec2 side=vec2(L.x-ray.x,dot(upPane,L-ray));
+    float arc=clamp(.5+dot(fine.xy,side)*inversesqrt(.005+dot(side,side)),0.,1.);
+    float fleck=fine.z*(1.-liquid)*(.36+.87*arc*arc)*spread;
+    float glint=fleck+bead*(.025*wing+.125*spread+1.25*spot*spot+.32*edge*spot);
+    shine+=wetSpectrum[j].rgb*wetSource[j].w*(incidence*wing)*(glint+veil*spread);
+  }
+  return shine;
+}
+`;
+    function paneLights() {
+      const wetSource = Array.from({ length: 3 }, () => new T.Vector4(0, 0, 0, 0));
+      const wetSpectrum = Array.from({ length: 3 }, () => new T.Vector4());
+      u.wetSource = { value: wetSource };
+      u.wetSpectrum = { value: wetSpectrum };
+      const local = V(), toCabin = new T.Matrix4();
+      return (st) => {
+        toCabin.multiplyMatrices(cam.matrixWorld, wc.matrixWorldInverse);
+        for (let j = 0; j < 3; j++) {
+          const lamp = st.sorted[j], slot = wetSource[j];
+          slot.w = 0;
+          wetSpectrum[j].w = 0;
+          if (!lamp || lamp.w < 0 || lamp.disabled || abs(lamp.z + st.s) > 44) continue;
+          local.set(lamp.x, lamp.y + 0.055, lamp.z);
+          lanternOpticalCentre(local).applyMatrix4(toCabin);
+          const d2 = (local.x - 0.33) ** 2 + (local.y - 1.12) ** 2 + (local.z + 0.91) ** 2;
+          if (d2 >= 1600) continue;
+          const c = lampEmitter(lamp.w).uniforms.radiance.value;
+          const peak = max(1e-3, c.r, c.g, c.b);
+          const d = sqrt(d2), air = exp(-d * (0.014 + 5e-3 * lightUniforms.skyGlow.value + 53e-6 * d));
+          const near = 1 - smoothEdge(24, 40, d);
+          wetSpectrum[j].set((c.r / peak) ** 1.26, (c.g / peak) ** 1.26, (c.b / peak) ** 1.26, near);
+          const brightness = min(1.95, sqrt(peak / 9));
+          slot.set(local.x, local.y, local.z, brightness * air * near * 285 / (d2 + 95));
+        }
+      };
+    }
+    function makeMeter() {
+      const illuminatePane = phoneLayout ? null : paneLights();
+      const meter = new T.Scene(), target = new T.WebGLRenderTarget(6, 1, {
+        type: T.HalfFloatType,
+        depthBuffer: false,
+        minFilter: T.NearestFilter,
+        magFilter: T.NearestFilter
+      });
+      u.lightMeter = { value: target.texture };
+      const diffuser = Array.from({ length: 6 }, () => new T.Vector4());
+      const material = new T.ShaderMaterial({
+        uniforms: {
+          readRows: u.readRows,
+          diffuser: { value: diffuser },
+          tex: u.tex,
+          inside: u.inside,
+          peek: u.peek,
+          glows: u.glows,
+          localBeam: u.localBeam,
+          eyePos: u.eyePos,
+          sweepLeft: u.sweepLeft,
+          sweepRight: u.sweepRight,
+          sweepBoxL: u.sweepBoxL,
+          sweepBoxR: u.sweepBoxR,
+          sweepExposure: u.sweepExposure,
+          sweepProjection: u.sweepProjection
+        },
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: `
+    void main(){gl_Position=vec4(position.xy,0.,1.);}`,
+        fragmentShader: `
+    uniform sampler2D tex,inside;
+uniform vec4 readRows;
+vec2 readUV(vec2 p){return vec2(p.x,p.y*readRows.x+readRows.y);}
+vec4 sceneRead(sampler2D t,vec2 p){return texture2D(t,readUV(p));}
+
+    uniform vec4 glows[6],diffuser[6];
+    uniform float peek;
+    uniform mat4 localBeam;
+    uniform vec3 eyePos;
+    ${bladeBlurGLSL}
+    float visibleThroughGlass(vec2 pos){
+          vec4 shade=sceneRead(inside,pos);
+          if(abs(sweepExposure.x)>.000001){
+            const float C=${cos(paneTilt)},S=${sin(paneTilt)};
+            vec3 dir=normalize((localBeam*vec4(pos*2.-1.,1.,1.)).xyz);
+            float reach=(${paneZ}+S*(eyePos.y-.943)-C*(eyePos.z+1.077))/min(-.05,C*dir.z-S*dir.y);
+            vec3 wp=eyePos+dir*reach;
+            vec2 glass=vec2(wp.x,C*(wp.y-.943)+S*(wp.z+1.077));
+            shade=exposeWipers(shade,pos,glass);
+          }
+          return 1.-shade.a*(1.-peek);
+    }
+    // With subpixel lamps, bilinear filtering of both radiance and the mask
+    // squares the coverage and makes a steady light flicker. Integrate the
+    // actual surviving emitter area once per texel, using its HDR intensity.
+    vec3 distantPower(vec4 lamp,vec3 intensity){
+      vec2 size=vec2(textureSize(tex,0).x,readRows.w),r=lamp.zw*size;
+      vec2 p=lamp.xy*size;
+      ivec2 lo=max(ivec2(0),ivec2(floor(p-r))-ivec2(2));
+      ivec2 hi=min(ivec2(size),ivec2(ceil(p+r))+ivec2(2));
+      float area=0.;
+      for(int y=lo.y;y<hi.y;y++)for(int x=lo.x;x<hi.x;x++){
+        int iy=y-int(readRows.z);
+        if(iy<0||iy>=textureSize(tex,0).y)continue;
+        float coverage=1.-texelFetch(tex,ivec2(x,iy),0).a;
+        if(coverage>0.)area+=coverage*visibleThroughGlass((vec2(x,y)+.5)/size);
+      }
+      return intensity*(area/max(.001,4.*r.x*r.y));
+    }
+    void main(){
+      vec4 lamp=glows[int(gl_FragCoord.x)];
+      vec3 power=vec3(0.);
+      vec4 distant=diffuser[int(gl_FragCoord.x)];
+      if(lamp.w>0.&&distant.a<1.){
+        // Integrate over the projected diffuser's width and thickness.
+        for(int j=-4;j<=4;j++)for(int k=-7;k<=7;k++){
+          vec2 offset=vec2(float(k)/7.,float(j)/4.);
+          vec2 pos=lamp.xy+offset*lamp.zw;
+          if(any(lessThan(pos,vec2(0.)))||any(greaterThan(pos,vec2(1.))))continue;
+          vec2 at=readUV(pos);if(at.y<0.||at.y>1.)continue;vec4 tap=texture2D(tex,at);
+          float open=visibleThroughGlass(pos);
+          power+=max(tap.rgb,vec3(0.))*(1.-tap.a)*open;
+        }
+      }
+      power/=135.;
+      if(lamp.w>0.&&distant.a>0.)power=mix(power,distantPower(lamp,distant.rgb),distant.a);
+      gl_FragColor=vec4(power/2.25,1.);
+    }`
+      });
+      piece(meter, new T.PlaneGeometry(2, 2), material);
+      return (st) => {
+        illuminatePane?.(st);
+        for (let j = 0; j < 6; j++) {
+          const p = st.sorted[j], proj = u.glows.value[j];
+          proj.set(0, 0, 0, 0);
+          if (p.w < 0) {
+            diffuser[j].set(0, 0, 0, 0);
+            continue;
+          }
+          const v = lanternOpticalCentre(V(p.x, p.y + 0.055, p.z)).applyMatrix4(wc.matrixWorldInverse), z = -v.z;
+          if (z <= 0.2 || z >= forwardLampRange) continue;
+          const a = wc.projectionMatrix.elements[5] * 0.5 / z;
+          const x = 0.5 + v.x * a / wc.aspect, y = 0.5 + v.y * a;
+          if (x < -0.06 || x > 1.06 || y < -0.06 || y > 1.06) continue;
+          proj.set(x, y, a * 0.344 / wc.aspect, a * (0.113 + 0.15 * Math.min(0.5, Math.abs(v.y / z))));
+          const dist = lampOpticalDistance(v.length()), lit = lampEmitter(p.w).uniforms.radiance.value;
+          const air = Math.exp(-dist * (0.014 + 5e-3 * lightUniforms.skyGlow.value + 53e-6 * dist));
+          diffuser[j].set(lit.r * air, lit.g * air, lit.b * air, smoothEdge(39, 61, z));
+        }
+        renderer.setRenderTarget(target);
+        renderer.render(meter, eyeQuad);
+      };
+    }
+    const optics = `
+uniform sampler2D lightMeter;
+vec3 cameraScatter(vec2 uv,vec2 grain,float streak,float grit${phoneLayout ? "" : ",bool pane"}){
+ vec2 aspect=vec2(1.777778,1.)*sensorCrop;
+ vec3 result=vec3(0.);
+ for(int i=0;i<6;i++) {
+   vec4 lamp=glows[i];
+   if(lamp.w==0.)continue;
+   vec3 meter=texelFetch(lightMeter,ivec2(i,0),0).rgb;
+   float energy=dot(meter,vec3(.22,.69,.09));
+   if(energy<.00005)continue;
+   vec2 axis=(lamp.xy-.5)*aspect;
+   vec2 p=(uv-lamp.xy)*aspect;
+   float magnify=clamp(125.*lamp.z*sensorCrop.x,.28,1.35);
+   float vis=magnify/(.75+.42*energy);
+   float r=length(p);
+   float core=1.38/(1.+r*r*8350.)+.056*exp(-r*13.);
+   // A narrow diffraction streak, longer in the red wavelength band.
+   float along=abs(p.x),across=abs(p.y+.017*p.x);
+   vec3 streaks=exp(-along*vec3(8.5,10.5,13.))*
+           (.65*exp(-across*480.)+.125*exp(-across*99.));
+   float rays=abs(p.y*.642+p.x*.766);
+   float rayB=abs(p.y*.642-p.x*.766);
+   vec3 star=vec3(.36*(exp(-rays*545.)+exp(-rayB*545.))*exp(-r*24.));
+   // Defocused internal reflection on the optical axis with slight
+   // lateral chromatic aberration. The camera body rolls with this frame.
+   vec2 q=(uv-.5)*aspect;
+   vec3 ghost=vec3(length(q+axis*.46),length(q+axis*.48),length(q+axis*.50));
+   vec3 ring=(ghost-.052)*69.;
+   vec3 echo = vec3(length(q-axis*.34),length(q-axis*.36),length(q-axis*.38));
+   vec3 inner = vec3(.018,.035,.038)*exp(-echo*echo*1180.);
+   vec3 opticsGhost=vec3(.007,.021,.018)*exp(-ring*ring)+
+               vec3(.006,.009,.012)*exp(-dot(q+axis*.91,q+axis*.91)*105.);
+   vec2 refracted=p+grain*.015;
+   float wet=(streak*2.7+.82*grit)/(1.+148.*dot(refracted,refracted));
+   ${phoneLayout ? "" : "if(pane&&i<3)wet*=1.-wetSpectrum[i].w;"}
+   result+=meter*vis*(vec3(core+wet*(1.-peek))+streaks+star+opticsGhost+inner);
+ }
+ return result;
+}`;
+    function makeBonnet(T2, renderer2, cam2, wc2, uniforms, cockpit2) {
+      const shell = new T2.Scene(), centre = 0.326, half = 0.8755, track = 0.735;
+      const axle = -1.666, bumper = axle - 0.846, lip = bumper + 0.104;
+      const transform = new T2.Matrix4();
+      const paint = new T2.ShaderMaterial({
+        uniforms: { ...lightUniforms, intoWorld: { value: transform } },
+        vertexShader: `
+   uniform mat4 intoWorld;
+   varying vec3 pos,N,V;
+   varying vec2 panel;
+   void main(){
+     mat3 R=mat3(intoWorld);
+     pos=(intoWorld*vec4(position,1.)).xyz;
+     V=R*(cameraPosition-position);
+     N=R*normal;
+     panel=position.xz;
+     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+        fragmentShader: WORLD_SHADOWS + `
+   ${STREET_LAMP_GLSL}
+   varying vec3 pos,N,V;
+   varying vec2 panel;
+   uniform vec4 lamps[6];
+   void main(){
+     vec3 n=normalize(N),v=normalize(V);
+     float nv=max(.0005,dot(n,v));
+     float d=abs(panel.x-.326);
+     float fold=.699+.054*(panel.y+1.66);
+     float seam=1.-smoothstep(.0012,.004+fwidth(d)*.48,abs(d-fold));
+     // Damp dark graphite, a softened clear coat over a diffuse base.
+     vec3 pigment=vec3(.042,.046,.050)*(1.-.86*seam);
+     float a=.088+.078*seam;
+     float a2=a*a;
+     vec3 radiance=vec3(0.);
+     for(int i=0;i<6;i++){
+       vec4 src=lamps[i];
+       vec3 to=src.xyz-pos;
+       float r=dot(to,to)+.1;
+       if(r>=1250.)continue;
+       vec3 l=to*inversesqrt(r);
+       float nl=max(dot(n,l),0.);
+       if(nl<=0.)continue;
+       vec3 h=normalize(l+v);
+       float nh=max(dot(n,h),0.);
+       float f=.04+.96*pow(1.-clamp(dot(h,v),0.,1.),5.);
+       float den=1.-nh*nh*(1.-a2);
+       float D=a2/(3.14159265*den*den);
+       float gv=nl*sqrt(nv*nv*(1.-a2)+a2);
+       float gl=nv*sqrt(nl*nl*(1.-a2)+a2);
+       float spec=.5*f*D/max(gv+gl,.0001);
+       float beam=(.35+.65*smoothstep(-.05,.8,l.y))*60./(r+5.);
+       vec3 E=lampSurfaceColor(src.w);
+       E*=nl*beam*(1.-smoothstep(230.,1250.,r))*lampShadow(i,pos,n);
+       radiance+=E*(pigment*(1.-f)+spec*(1.-.8*seam));
+     }
+     gl_FragColor=vec4(radiance,1.);
+   }`
+      });
+      const profile = [
+        [0, 0.911],
+        [0.045, 0.918],
+        [0.21, 0.903],
+        [0.43, 0.882],
+        [0.68, 0.852],
+        [0.92, 0.814],
+        [1.1, 0.775],
+        [1.18, 0.748],
+        [1.225, 0.711],
+        [1.3, 0.615]
+      ];
+      const mesh = mouldMesh(shell, paint, "Bonnet and fender crowns", 256, 56, (u2, t) => {
+        const dx = (2 * u2 - 1) * half * (1 - 0.038 * t * t);
+        const x = centre + dx, d = abs(dx), p = d / half;
+        const rear = -1.17 + 0.046 * p * p, front = lip + 0.09 * p ** 4;
+        const z = mix(rear, front, t);
+        const offset = -z - 1.17;
+        const roll = curve(profile, max(0, offset)) - 0.083 * max(0, t - 0.86) ** 2 * 50;
+        const crease = 0.409 - 0.227 * t;
+        const centrePad = 5e-3 * (1 - T2.MathUtils.smoothstep(d, crease - 0.023, crease + 0.032));
+        const ridge = 35e-4 * bell(d, crease, 0.022);
+        const shoulder = 0.017 * bell(d, track, 0.075) * bell(z, axle, 0.493);
+        const hem = 2e-3 * bell(d, 0.699 + 0.054 * (z + 1.66), 6e-3);
+        const y = roll + centrePad + ridge - 0.021 * p * p - 0.131 * p ** 26 + shoulder - hem;
+        return [x, y, z];
+      });
+      const target = new T2.WebGLRenderTarget(cockpit2.width, Math.ceil(cockpit2.height * 0.25), { type: T2.HalfFloatType, samples: Math.min(2, cockpit2.samples), resolveDepthBuffer: !handheld });
+      const bodyCam = new T2.PerspectiveCamera(), clip = new T2.Matrix4(), crop = new T2.Matrix4();
+      const region = new T2.Vector2(), point = V();
+      uniforms.bonnetTex = { value: target.texture };
+      uniforms.bonnetRect = { value: region };
+      const attr = mesh.geometry.attributes.position, anchors = [];
+      for (let i = 0; i <= 256; i += 8) for (let j of [0, 4, 12, 24, 32, 44, 50, 56])
+        anchors.push(V().fromBufferAttribute(attr, i * 57 + j));
+      return function renderBonnet(peek2) {
+        region.set(0, 0);
+        if (peek2) return;
+        transform.multiplyMatrices(wc2.matrixWorld, cam2.matrixWorldInverse);
+        clip.multiplyMatrices(cam2.projectionMatrix, cam2.matrixWorldInverse);
+        let lo = 1, hi = 0;
+        for (const v of anchors) {
+          point.copy(v).applyMatrix4(clip);
+          if (abs(point.x) > 1.24 || point.z > 1 || point.z < -1) continue;
+          const y = 0.5 + 0.5 * point.y;
+          lo = min(lo, y);
+          hi = max(hi, y);
+        }
+        if (lo > hi || hi < -0.04 || lo > 1.04) return;
+        const width = cockpit2.width, height = cockpit2.sensorHeight || cockpit2.height, rows = Math.ceil(height * 0.25);
+        const aa = Math.min(2, cockpit2.samples);
+        if (target.samples !== aa) {
+          target.dispose();
+          target.samples = aa;
+        }
+        target.setSize(width, rows);
+        const start = max(0, Math.floor(lo * height) - 12);
+        const end = min(height, Math.ceil(hi * height) + 12);
+        const size = max(rows, end - start);
+        if (start >= height || end <= 0) return;
+        const origin = min(height - size, start) / height, span = size / height;
+        region.set(origin, span);
+        crop.set(1, 0, 0, 0, 0, 1 / span, 0, (1 - 2 * origin - span) / span, 0, 0, 1, 0, 0, 0, 0, 1);
+        bodyCam.copy(cam2, false);
+        bodyCam.projectionMatrix.multiplyMatrices(crop, cam2.projectionMatrix);
+        bodyCam.projectionMatrixInverse.copy(bodyCam.projectionMatrix).invert();
+        renderer2.setRenderTarget(target);
+        renderer2.render(shell, bodyCam);
+      };
+    }
+    const bonnetSampling = `
+ uniform sampler2D bonnetTex;
+ uniform vec2 bonnetRect;
+ vec3 overBody(vec3 road,vec2 coord){
+   float row=(coord.y-bonnetRect.x)/max(.0001,bonnetRect.y);
+   if(bonnetRect.y<=0.||row<=0.||row>=1.)return road;
+   vec4 paint=texture2D(bonnetTex,vec2(coord.x,row));
+   return paint.rgb+(1.-paint.a)*road;
+ }
+`;
+    const driverShutter = `
+uniform sampler2D driverFlow;
+uniform float driverExposure;
+vec4 driverPixel(vec2 uv) {
+  vec4 mid=sceneRead(inside,uv);
+  if(driverExposure<.01)return mid;
+  vec4 mainFlow=textureLod(driverFlow,uv,0.);
+  vec4 field=textureLod(driverFlow,uv,1.42);
+  if(mainFlow.a+field.a<.004)return mid;
+  vec4 f=mix(field,mainFlow,smoothstep(.04,.40,mainFlow.a));
+  vec2 du=f.xy*driverExposure/max(f.a,.001);
+  float span=length(du*vec2(1920.,1080.));
+  if(span<.7)return mid;
+  du*=min(1.,32./span);
+  // A motion silhouette can extend a few pixels past the glove. For a
+  // stationary centre only gather samples actually covered by that mesh.
+  float moving=smoothstep(.0,.56,mainFlow.a);
+  vec4 sum=mid; float total=1.;
+  for(int j=-5;j<=5;j++){
+    if(j==0)continue;
+    float t=float(j)/11.;
+    vec2 sampleUV=uv+du*t;
+    vec4 reach=textureLod(driverFlow,sampleUV,0.);
+    float insideMoving=smoothstep(.07,.82,reach.a);
+    float valid=mix(insideMoving,1.,moving);
+    float w=1.-1.48*t*t;
+    // At a solid pixel an empty tap beyond the windshield sill has no
+    // cabin colour to contribute. Keep the opaque backing there. Motion
+    // over the glass can still extend the glove silhouette outwards.
+    vec4 tap=sceneRead(inside,sampleUV);
+    tap+=mid*((1.-tap.a)*smoothstep(.97,.999,mid.a));
+    sum+=mix(mid,tap,valid)*w;
+    total+=w;
+  }
+  return mix(mid,sum/total,smoothstep(.7,2.4,span));
+}
+`;
+    function driverShutterPass(T2, renderer2, cam2, rig, uniforms) {
+      const flow = new T2.WebGLRenderTarget(640, 360, {
+        type: T2.HalfFloatType,
+        depthBuffer: true,
+        generateMipmaps: true,
+        minFilter: T2.LinearMipMapLinearFilter,
+        magFilter: T2.LinearFilter
+      });
+      const scene = new T2.Scene();
+      uniforms.driverFlow = { value: flow.texture };
+      uniforms.driverExposure = { value: 0 };
+      const inverse = new T2.Matrix4();
+      const parts = rig.movingParts.map((root) => {
+        const transform = new T2.Matrix4(), before = new T2.Matrix4(), pairs = [];
+        const mat = new T2.ShaderMaterial({
+          uniforms: { past: { value: transform } },
+          vertexShader: `
+      #include <common>
+      #include <morphtarget_pars_vertex>
+      uniform mat4 past;
+      varying vec4 priorClip;
+      void main(){
+        #include <begin_vertex>
+        #include <morphtarget_vertex>
+        vec4 world=modelMatrix*vec4(transformed,1.);
+        gl_Position=projectionMatrix*viewMatrix*world;
+        priorClip=projectionMatrix*viewMatrix*past*world;
+      }`,
+          fragmentShader: `
+      varying vec4 priorClip;
+      void main(){
+        vec2 uv=gl_FragCoord.xy/vec2(640.,360.);
+        vec2 offset=uv-(.5*priorClip.xy/max(.017,priorClip.w)+.5);
+        gl_FragColor=vec4(clamp(offset,vec2(-.08),vec2(.08)),0.,1.);
+      }`
+        });
+        root.traverse((ob) => {
+          if (!ob.isMesh) return;
+          if (root === rig.movingParts[0] && /Trim|seams|stitches|bezel|reveal|recess/i.test(ob.name)) return;
+          const geo = ob.name === "Hand-finished rim" ? new T2.TorusGeometry(0.178, 0.018, 10, 84) : ob.geometry;
+          const proxy = new T2.Mesh(geo, mat);
+          proxy.matrixAutoUpdate = false;
+          if (ob.morphTargetInfluences) proxy.morphTargetInfluences = ob.morphTargetInfluences;
+          scene.add(proxy);
+          pairs.push([ob, proxy]);
+        });
+        return { root, before, transform, pairs };
+      });
+      function begin(st, prior) {
+        uniforms.driverExposure.value = 0;
+        if (abs(st.angle - prior.angle) < 45e-4 && (abs(st.angle) < 0.55 || abs(st.gripMotion - prior.gripMotion) < 0.09) && abs(st.hbReach - prior.hbReach) < 8e-4 && abs(st.hbLift - prior.hbLift) < 1e-3 && abs(st.shift - prior.shift) < 1e-4 && abs(st.leftHold - prior.leftHold) < 1e-3 && abs(st.leftGrip - prior.leftGrip) < 45e-4) return;
+        rig.pose(prior);
+        for (const p of parts) {
+          p.root.updateWorldMatrix(true, false);
+          p.before.copy(p.root.matrixWorld);
+        }
+        uniforms.driverExposure.value = 0.7;
+      }
+      function draw() {
+        if (!uniforms.driverExposure.value) return;
+        for (const p of parts) {
+          p.transform.multiplyMatrices(p.before, inverse.copy(p.root.matrixWorld).invert());
+          for (const [ob, proxy] of p.pairs) proxy.matrix.copy(ob.matrixWorld);
+        }
+        renderer2.setRenderTarget(flow);
+        renderer2.render(scene, cam2);
+      }
+      return { begin, draw };
+    }
+    const FX_SHADER = `
+uniform sampler2D tex,inside,depth;
+uniform vec2 sensorCrop;
+uniform float noiseOrigin;
+uniform vec4 readRows;
+vec2 readUV(vec2 p){return vec2(p.x,p.y*readRows.x+readRows.y);}
+vec4 sceneRead(sampler2D t,vec2 p){return texture2D(t,readUV(p));}
+
+uniform float tick,view,peek,actionLens,directFinish,rallyFlash,eyelids;
+uniform vec2 spray,sideWet;
+uniform sampler2D slushMap;
+uniform vec3 slushTint;
+uniform float slushOn;
+uniform vec4 glows[6];
+uniform mat4 previous,localBeam;
+uniform vec3 eyePos;
+varying vec2 v;
+${paneLightGLSL}
+${optics}
+${bonnetSampling}
+float random2(vec2 a){vec3 p=fract(a.xyx*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float valueNoise(vec2 p){
+ vec2 id=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+ return mix(mix(random2(id),random2(id+vec2(1.,0.)),f.x),mix(random2(id+vec2(0.,1.)),random2(id+vec2(1.)),f.x),f.y);
+}
+${wetGlass}
+${bladeBlurGLSL}
+${driverShutter}
+vec3 glassGrain(vec2 p,float frequency,float density){
+ vec2 q=frequency*p;
+ vec2 id=floor(q);float h=random2(id);
+ vec2 a=(fract(q)-.5)+vec2(random2(id+6.),random2(id+2.))*.61-.305;
+ a.y*=.82+random2(id+4.)*.52;
+ float r=length(a)/(.078+.172*h);
+ float aa=max(.12,fwidth(r)*.38);
+ float m=(1.-smoothstep(1.-aa,1.+aa,r))*smoothstep(1.-density,1.02,h);
+ return vec3(a*4.,1.)*m;
+}
+void main(){
+ vec2 uv=v,screen=v-.5;
+ vec2 optical=screen*sensorCrop;
+ float rd=dot(optical,optical);
+ // Inverse equidistant projection of the two synchronized perspective
+ // cameras. Use physical image radius, not square-normalized uv distance.
+ vec2 sensor=optical*vec2(1.7777778,1.);
+ float r2=dot(sensor,sensor)/1.04012346;
+ const float maxAngle=1.06;
+ float theta=max(.0001,maxAngle*sqrt(r2));
+ float factor=.998*(maxAngle/tan(maxAngle))*tan(theta)/theta;
+ uv=.5+screen*mix(1.+.04*(rd-.5),factor,actionLens);
+ vec4 interior=driverPixel(uv)*(1.-peek);
+ vec3 outside=vec3(0.);
+ float vel=0.;
+ if(interior.a<.999){
+   vec3 dir=normalize((localBeam*vec4(uv*2.-1.,1.,1.)).xyz);
+
+   // Intersect the actual sloping contact plane of the wipers. Projecting
+   // through the cockpit camera also pins water to the glass while looking around.
+   const float C=${cos(paneTilt)},S=${sin(paneTilt)};
+   float reach=(${paneZ}+S*(eyePos.y-.943)-C*(eyePos.z+1.077))/min(-.05,C*dir.z-S*dir.y);
+   vec3 wp=eyePos+dir*reach;
+   vec2 glass=vec2(wp.x,C*(wp.y-.943)+S*(wp.z+1.077));
+   bool windshield=wp.x>-.474&&wp.x<1.135;
+   if(windshield)interior=exposeWipers(interior,uv,glass);
+   if(!windshield){
+    float side=(dir.x<0.?-.49:1.13);
+    vec3 pane=eyePos+dir*(side-eyePos.x)/dir.x;
+    glass=vec2(-pane.z,pane.y-.935);
+   }
+   vec4 state=vec4(0.),marks=vec4(0.);
+   vec2 slope=vec2(0.);
+   float grad=valueNoise(glass*30.);
+   float grit=0.;
+   vec3 drops=vec3(0.);
+   if(windshield){
+     vec2 local=(glass+vec2(.5,.041))/vec2(1.656,.621);
+     vec2 eps=vec2(1./2304.,1./864.);
+     state=texture2D(film,local);
+     float hx=texture2D(film,local-vec2(eps.x,0.)).r-texture2D(film,local+vec2(eps.x,0.)).r;
+     float hy=texture2D(film,local-vec2(0.,eps.y)).r-texture2D(film,local+vec2(0.,eps.y)).r;
+     slope=vec2(hx,hy);
+     marks=wipeMarks(glass);
+     float frost=max(smoothstep(.382,.503,glass.y+.027*(grad-.5)),max(
+       1.-smoothstep(-.46,-.337,glass.x),smoothstep(.866,1.099,glass.x)));
+     frost*=1.-marks.w*.76;
+     grit=frost*(.093+.706*valueNoise(glass*263.)*grad);
+     drops=glassGrain(glass,155.,.022+.37*frost);
+   }else{
+     float wet=dir.x<0.?sideWet.x:sideWet.y;
+     drops=glassGrain(glass,46.,.019+.106*wet)+glassGrain(glass,137.,.056+.212*wet);
+   }
+   vec4 slush=vec4(0.);
+   vec2 flow=vec2(0.);
+   if(slushOn>.5&&peek<.5){
+     vec2 grid=windshield?(glass+vec2(.5,.041))*(2304./1.656):
+               (glass+vec2(.12,.06))*960.;
+     vec2 span=windshield?vec2(2304.,864.):vec2(1152.,512.);
+     if(all(greaterThan(grid,vec2(1.5)))&&all(lessThan(grid,span-1.5))){
+       vec2 delta=1./vec2(2304.,1376.);
+       vec2 atlasUV=(grid+(windshield?vec2(.0):vec2(dir.x<0.?0.:1152.,864.)))*delta;
+       slush=texture2D(slushMap,atlasUV);
+       if(dot(slush,vec4(1.))>.001){
+         flow=vec2(texture2D(slushMap,atlasUV-vec2(delta.x,0.)).r-texture2D(slushMap,atlasUV+vec2(delta.x,0.)).r,
+                   texture2D(slushMap,atlasUV-vec2(0.,delta.y)).r-texture2D(slushMap,atlasUV+vec2(0.,delta.y)).r);
+         if(!windshield&&dir.x>0.)flow.x=-flow.x;
+       }
+     }
+   }
+   vec2 ripple=vec2(grad-.4,grad-.65);
+   vec2 bent=slope*vec2(.018,.029)*(1.-state.b*.72)
+        +flow*vec2(.023,.037)*(1.-slush.b*.73);
+   vec2 refracted=uv+(1.-peek)*(.0055*drops.xy+.0013*grit*ripple+
+                     bent+(.0012*marks.x+.0036*marks.y+.0042*marks.z)*ripple);
+
+   float z=texture2D(depth,readUV(uv)).r;
+   vec4 src=previous*vec4(uv*2.-1.,z*2.-1.,1.);
+   vec2 dv=(src.xy/src.w*.5+.5-uv);
+   vel=length(dv);dv*=min(1.,.049/max(.0001,vel));
+   float jitter=random2((gl_FragCoord.xy+vec2(0.,directFinish*noiseOrigin))+tick*213.)-.5;
+   vec3 smear=vec3(0.);
+   for(int i=0;i<13;i++){
+     float u=(float(i)-6.+jitter)/12.;
+     smear+=sceneRead(tex,clamp(refracted+u*dv,vec2(.0002),vec2(.9998))).rgb;
+   }
+   smear/=13.;
+   outside=overBody(smear,refracted);
+
+   float streak=clamp(drops.z*.71-drops.y*.68,.0,1.3);
+   float rim=clamp(length(slope)*1.81,0.,1.);
+   float wetSpark=max(0.,-.89*slope.y+.28*slope.x);
+   float filmGlint=wetSpark*.42+state.b*.076+.032*state.a+.052*marks.y+.043*marks.x;
+${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,streak+filmGlint,grit);
+   float luma=dot(through,vec3(.24,.65,.11));
+   outside=through+(1.-peek)*((vec3(luma*.97)-through)*grit+vec3(luma)*(1.36*grit+streak*1.72)-through*.28*max(0.,drops.y));
+` : `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,streak+filmGlint,grit,windshield);
+   // Direct flares belong to the lens. Avoid imprinting their disappearance
+   // onto all the droplets at the cabin header. Retain the road's hue.
+   vec3 scattered=windshield?outside:through;
+   float luma=dot(scattered,vec3(.24,.65,.11));
+   vec3 glassColor=windshield?mix(vec3(luma),scattered,.7):vec3(luma);
+   outside=through+(1.-peek)*((vec3(luma*.97)-scattered)*grit+glassColor*(1.36*grit+streak*1.72)-scattered*.28*max(0.,drops.y));
+`}   if(windshield&&peek<.5){
+     // The tiny image inside a bead samples the actual scene. No constant
+     // white sprites or light source attached to the camera.
+     vec3 nearRoad=sceneRead(tex,clamp(vec2(uv.x+.037*slope.x,.45+.074*slope.y),vec2(.002),vec2(.998))).rgb;
+     vec3 behind=overBody(sceneRead(tex,uv).rgb,uv);
+     vec2 softUV=clamp(uv+.007*ripple,vec2(.002),vec2(.998));
+     vec3 softened=overBody(sceneRead(tex,softUV).rgb,softUV);
+     float smearFilm=clamp(.142*marks.x+.156*marks.y+.126*marks.z,0.,.32);
+     outside=mix(outside,softened,smearFilm);
+     outside*=1.-.071*state.a-.31*rim-.155*max(.0,slope.y)-.07*state.g;
+     outside+=min(nearRoad,vec3(1.6))*(.245*wetSpark+.037*state.a+.036*marks.y+.016*marks.x);
+     outside+=behind*(.063*marks.x+.14*marks.y+.125*marks.z);
+     vec3 frostColor=min(vec3(1.65),mix(softened,nearRoad,.44)*vec3(.95,.986,1.02));
+     outside=mix(outside,frostColor,state.b*.52);
+     ${phoneLayout ? "" : "outside+=wetLight(wp,dir,slope,drops,state,marks.y+marks.x,grit);"}
+   }
+   if(dot(slush,vec4(1.))>.001){
+     float lensEdge=clamp(1.6*length(flow),0.,1.);
+     float spark=max(0.,-.94*flow.y+.22*flow.x);
+     vec3 bounce=sceneRead(tex,clamp(vec2(uv.x+.026*flow.x,.427+.042*flow.y),vec2(.002),vec2(.998))).rgb;
+     bounce=min(vec3(.48),bounce);
+     float water=slush.g+.33*slush.a;
+     outside*=1.-.093*water-.31*lensEdge-.125*max(0.,flow.y);
+     // The lower meniscus picks up a narrow reflection of the illuminated
+     // snow beneath the car. A dark treeline should not swallow the trail.
+     vec2 groundUV=vec2(.5+.18*(uv.x-.5)+.047*flow.x,.423+.028*flow.y);
+     vec3 under=min(vec3(.48),sceneRead(tex,groundUV).rgb);
+     vec3 glint=mix(bounce,under,windshield?.23:.77)+.71*slushTint;
+     float trace=slush.a*(.46+.33*valueNoise(glass*231.)+.48*lensEdge);
+     outside+=glint*(.48*spark+.118*trace+.029*water+.052*slush.g*lensEdge)
+               *(1.-.86*slush.b);
+     // From the cabin the wet core is backlit. Let the moving scene show
+     // through its irregular depth, with weak reflected light on wet grains.
+     float transmission=mix(1.,exp(-1.34*slush.b),.5);
+     vec3 incident=.76*slushTint+.24*bounce;
+     vec3 scatter=incident/(1.+8.*dot(incident,vec3(.24,.65,.11)));
+     vec3 crystal=scatter*(.105+.078*(1.-slush.b)+.26*spark);
+     outside=mix(crystal,outside,transmission);
+   }
+   if(windshield&&peek<.5){
+     ${interlayer}
+   }
+
+ }
+ vec3 rgb=outside*(1.-interior.a)+interior.rgb;
+ // Photographic rolloff on direct lights, preserving detail below middle grey.
+ rgb=max(vec3(.0),rgb);
+ rgb=mix(rgb*.76,rgb,interior.a);
+ rgb=(rgb*(1.73*rgb+.21))/(rgb*(1.87*rgb+.925)+.147);
+ rgb*=(1.-.49*rd)*(1.-actionLens*.39*r2*r2);
+ if(rallyFlash>0.){
+   float glow=rallyFlash*(.11+.89*smoothstep(.018,.40,dot(screen,screen)));
+   rgb*=vec3(1.,1.-.24*glow,1.-.27*glow);
+   rgb+=vec3(.055,.0012,.0007)*glow;
+ }
+ // Soft asymmetric eyelids. The upper lid travels farther and both
+ // sides taper towards the temples. No extra textures or full-screen pass.
+ if(eyelids>0.){
+   float edge=4.*screen.x*screen.x;
+   float gap=1.-eyelids;
+   float seam=.435-.058*edge+.016*screen.x;
+   float upper=seam+gap*(.77-.315*edge*eyelids);
+   float lower=seam-gap*(.63-.23*edge*eyelids);
+   float softness=.115+.055*gap;
+   float light=(1.-smoothstep(upper-softness,upper+softness,v.y))*
+               smoothstep(lower-softness,lower+softness,v.y)*smoothstep(.0,.24,gap);
+   rgb*=light*light*(1.-.33*eyelids);
+ }
+ gl_FragColor=vec4(rgb,1.);
+ if(directFinish>.5){
+   #include <colorspace_fragment>
+   gl_FragColor.rgb+=(random2((gl_FragCoord.xy+vec2(0.,directFinish*noiseOrigin))+floor(tick*24.)*71.)-.5)*.028;
+ }
+}
+`;
+    function winterParticles() {
+      const noise = new Uint8Array(256 * 256);
+      for (let i = 0; i < noise.length; i++) noise[i] = rnd() * 256;
+      const tile = new T.DataTexture(noise, 256, 256, T.RedFormat);
+      tile.wrapS = tile.wrapT = T.RepeatWrapping;
+      tile.magFilter = tile.minFilter = T.LinearFilter;
+      tile.needsUpdate = true;
+      const uni = {
+        ...lightUniforms,
+        time: { value: 0 },
+        velocity: { value: 0 },
+        carVelocity: { value: V() },
+        noiseTile: { value: tile },
+        centreline: { value: snowProfileMap(T, roadX) }
+      };
+      const g = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1));
+      const N = 5390, slots = 2150;
+      g.instanceCount = N;
+      const j = new Float32Array(N * 4), births = new Float32Array(N * 4), launches = new Float32Array(N * 4);
+      for (let i = 0; i < 4810; i++) {
+        j[i * 4] = rnd();
+        j[i * 4 + 1] = rnd();
+        j[i * 4 + 2] = rnd();
+        j[i * 4 + 3] = i < slots ? i % 6 ? 1 : 0 : 2;
+      }
+      let sequence = 879153;
+      const nextFlake = () => (sequence = Math.imul(sequence, 1664525) + 1013904223 >>> 0) / 4294967296;
+      for (let i = 4810; i < N; i++) {
+        j[i * 4] = nextFlake();
+        j[i * 4 + 1] = nextFlake();
+        j[i * 4 + 2] = nextFlake();
+        j[i * 4 + 3] = 3;
+      }
+      g.setAttribute("seed", new T.InstancedBufferAttribute(j, 4));
+      const origins = new T.InstancedBufferAttribute(births, 4).setUsage(T.DynamicDrawUsage);
+      const vectors = new T.InstancedBufferAttribute(launches, 4).setUsage(T.DynamicDrawUsage);
+      g.setAttribute("originTime", origins);
+      g.setAttribute("launch", vectors);
+      const p = piece(world, g, new T.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false, side: T.FrontSide, vertexShader: `
+ attribute vec4 seed,originTime,launch;
+ ${snowTerrainGLSL}
+ uniform float time,velocity;
+ uniform vec3 aim,car,carVelocity,beamUp;
+ ${LOW_BEAM}
+ ${STREET_LAMP_GLSL}
+ ${INSCRIPTION_LIGHT}
+ uniform vec4 lamps[6];
+ varying vec2 coord;
+ varying vec3 illumination;
+ varying float alpha,kind,shift;
+ // Approximate streamlines around a moving nose. The undisturbed
+ // world positions stay independent of the camera and its orientation.
+ vec3 bowFlow(vec3 rel,vec2 flow,vec2 right,float pressure){
+   float along=dot(rel.xz,flow);
+   float across=dot(rel.xz,right);
+   float zone=smoothstep(-2.8,-.25,along)*(1.-smoothstep(.42,4.7,along));
+   float influence=zone*pressure*exp(-.50*across*across-.69*(rel.y-.12)*(rel.y-.12));
+   float up=.56+.12*abs(across);
+   vec2 spread=right*(across*.79)+flow*.105;
+   return vec3(spread.x,up,spread.y)*influence;
+ }
+ void main(){
+  kind=seed.w;coord=uv-.5;shift=seed.y;vec3 q;float radius=0.;
+  float x=seed.x,y=seed.y,z=seed.z;
+  vec3 travel=vec3(0.);
+  if(kind<1.5){
+    float age=time-originTime.w;
+    float life=kind<.5?.39+.17*z:.45+.24*y;
+    if(launch.w<=0.||age<0.||age>=life){gl_Position=vec4(3.,3.,1.,1.);return;}
+    // Light powder sheds its forward momentum sooner than the icy chips.
+    float drag=kind<.5?4.7+y:1.75+1.85*(1.-z);
+    float retained=exp(-drag*age);
+    float flight=(1.-retained)/drag;
+    q=originTime.xyz+launch.xyz*flight;
+    q.y-=9.81*(age-flight)/drag;
+    float clearance=q.y-snowBase(q.xz);
+    if(clearance<=.01){gl_Position=vec4(3.,3.,1.,1.);return;}
+    travel=launch.xyz*retained-carVelocity;
+    travel.y-=9.81*flight;
+    float f=age/life;
+    float fade=smoothstep(.005,.056,age)*(1.-smoothstep(.37,1.,f))*smoothstep(.01,.18,clearance);
+    if(kind<.5){
+      radius=.135+.19*x+min(.58,age*(1.55+1.08*z));
+      alpha=fade*(.135+.105*y)*launch.w;
+    }else{
+      radius=.010+.013*x+.036*pow(z,4.);
+      alpha=fade*(.72+.24*y)*launch.w;
+    }
+  }else{
+    // Pick a periodic image of a fixed flake. The camera only chooses
+    // which cell to draw. It never advances the flake inside that cell.
+    float fall=.62+.72*fract(71.11*z);
+    float phase=11.*y+time*(.79+.44*z);
+    bool nearFlake=kind>2.5;
+    vec3 cell=nearFlake?vec3(21.,7.,23.):vec3(48.,13.,65.);
+    q=vec3(x*cell.x+time*.384+.40*sin(phase),y*cell.y-time*fall,cell.z*z);
+    q.x+=cell.x*floor((car.x-q.x+.5*cell.x)/cell.x);
+    q.z+=cell.z*floor((car.z-q.z+(nearFlake?7.:16.))/cell.z);
+    // Choose the vertical repeat above this flake's own patch of road.
+    // Gravity stays vertical even as the vehicle crests a steep climb.
+    float ground=snowBase(q.xz);
+    q.y=ground+mod(q.y-ground,cell.y);
+    vec3 drift=vec3(.384+.40*(.79+.44*z)*cos(phase),-fall,0.)-carVelocity;
+    vec2 flow=-drift.xz/max(.01,length(drift.xz));
+    vec2 right=vec2(-flow.y,flow.x);
+    float pressure=smoothstep(1.7,22.,velocity)*(.70+.30*z);
+    vec3 rel=q-car;
+    vec3 warp=bowFlow(rel,flow,right,pressure);
+    vec3 later=bowFlow(rel+drift*.008,flow,right,pressure);
+    travel=drift+(later-warp)*125.;
+    q+=warp;
+    float forward=dot(q.xz-car.xz,aim.xz);
+    float side=abs(dot(q.xz-car.xz,vec2(-aim.z,aim.x)));
+    float clear=max(smoothstep(.35,1.08,forward),smoothstep(.93,1.4,side));
+    clear=max(clear,1.-smoothstep(-3.9,-2.8,forward));
+    radius=.009+.018*fract(z*879.);
+    alpha=.46*smoothstep(.0,.6,q.y-ground)*(1.-smoothstep(27.,48.,length(q-car)))*clear;
+    alpha*=1.-smoothstep(10.,16.,q.z-car.z);
+    if(nearFlake) {
+      radius*=.81;
+      alpha*=.76*(1.-smoothstep(6.7,10.,abs(q.x-car.x)))*
+         (1.-smoothstep(9.,15.7,car.z-q.z))*(1.-smoothstep(4.,6.8,q.z-car.z))*
+         (1.-smoothstep(5.5,6.99,q.y-ground));
+    }
+  }
+  vec3 ray=q-car;float head=max(0.,dot(normalize(ray),aim));
+  illumination=vec3(.95,.83,.68)*(.19*pow(head,6.)+.81*lampPair(ray))*min(1.2,218./max(.1,dot(ray,ray)));
+  for(int i=0;i<6;i++){
+    if(lamps[i].w<0.)continue;
+    vec3 l=lamps[i].xyz-q;
+    vec3 tint=lamps[i].w>1.5?${lastLantern ? "streetHue(lamps[i].w)" : "roseLamp"}*1.36:mix(vec3(.86,.917,1.),vec3(1.56,.72,.24),lamps[i].w);
+    illumination+=tint*90./(dot(l,l)+1.);
+  }
+  ${lastLantern ? "if(wordCenter.w>0.)illumination+=lightFromWords(q,vec3(0.),1.);" : ""}
+  illumination*=mix(.72,1.05,z);
+  vec4 v=viewMatrix*vec4(q,1.);
+  if(kind<1.5){
+    alpha*=smoothstep(.64,1.29,-v.z);
+    vec3 drift=mat3(viewMatrix)*travel;
+    vec2 path=(drift.xy+v.xy*drift.z/max(.65,-v.z));
+    float rate=length(path);
+    vec2 dir=rate>.001?path/rate:vec2(1.,0.);
+    float streak=kind<.5?.27*radius:min(.107,rate*.0065);
+    v.xy+=dir*position.x*(radius+streak)+vec2(-dir.y,dir.x)*position.y*radius;
+    if(kind>.5)alpha*=clamp(radius/(radius+streak)*2.1,.29,1.);
+  }else if(v.z<-.5){
+   // Project the relative velocity at this flake's own depth. Its
+   // centre advances with the snowfall; the tail follows behind it.
+   vec3 drift=mat3(viewMatrix)*travel;
+   vec2 velocityXY=drift.xy+v.xy*drift.z/max(.55,-v.z);
+   float rate=length(velocityXY);
+   vec2 dir=rate>.001?velocityXY/rate:vec2(1.,0.);
+   float len=min(min(.218,.063*(-v.z)),rate*.0117);
+   v.xy+=dir*(position.x*(radius+len)-len*.17)+vec2(-dir.y,dir.x)*position.y*radius;
+   alpha*=clamp(radius/(radius+len)*2.1,.16,1.)*smoothstep(.55,1.42,-v.z);
+  }else v.xy+=position.xy*radius;
+  gl_Position=projectionMatrix*v;
+  if(alpha<.001)gl_Position=vec4(3.,3.,1.,1.);
+ }`, fragmentShader: `
+ uniform sampler2D noiseTile;
+ uniform float time;
+ varying vec2 coord;
+ varying vec3 illumination;
+ varying float alpha,kind,shift;
+ void main(){
+  float r=dot(coord,coord)*4.; if(r>1.) discard;
+  float opacity=alpha;
+  if(kind<.5){
+   vec2 q=coord*.035+vec2(shift+time*.008,shift*.41+time*.01);
+   float gr=texture2D(noiseTile,q).r*.52+texture2D(noiseTile,q*2.5).r*.29+texture2D(noiseTile,q*8.).r*.19;
+   opacity*=smoothstep(.18,.83,gr)*pow(1.-r,1.65);
+  }else if(kind<1.5){
+   float edge=.13*sin(17.*coord.x+shift*31.)*cos(11.*coord.y+shift*18.);
+   opacity*=1.-smoothstep(.21,1.,r+edge);
+  }else opacity*=(1.-smoothstep(.11,1.,r))*(1.+.62*coord.x);
+  gl_FragColor=vec4(illumination,opacity);
+ }` }));
+      p.frustumCulled = false;
+      p.renderOrder = 12;
+      let cursor = 0, dirty = false;
+      const carry = [0, 0];
+      function verticalSpeed(x, s, vx, vz) {
+        const dt = 5e-3;
+        return (roadAt(s - vz * dt, x + vx * dt) - roadAt(s + vz * dt, x - vx * dt)) / (2 * dt);
+      }
+      function step(st) {
