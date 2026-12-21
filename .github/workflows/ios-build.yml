@@ -83,6 +83,17 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
+          # Resolve the actual signing identity from the imported certificate.
+          # Its SHA-1 fingerprint avoids Xcode's legacy identity-name mismatch.
+          IDENTITY_OUTPUT=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")
+          echo "$IDENTITY_OUTPUT"
+          SIGNING_IDENTITY=$(printf '%s\n' "$IDENTITY_OUTPUT" | awk '/^[[:space:]]*[0-9]+\)/ { print $2; exit }')
+          if [ -z "$SIGNING_IDENTITY" ]; then
+            echo "No valid code-signing identity with a private key was found in the build keychain."
+            exit 1
+          fi
+          echo "SIGNING_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
+
           security cms -D -i "$PROFILE_PATH" > "$PROFILE_PLIST"
           PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$PROFILE_PLIST")
           TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print TeamIdentifier:0' "$PROFILE_PLIST")
@@ -111,7 +122,7 @@ jobs:
             -sdk iphoneos \
             -archivePath "$RUNNER_TEMP/VORTEX_DRIVE.xcarchive" \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Development" \
+            CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" \
             PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             archive
