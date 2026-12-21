@@ -1,0 +1,1000 @@
+      const instanceInfo = this._instanceInfo;
+      if (instanceId < 0 || instanceId >= instanceInfo.length || instanceInfo[instanceId].active === false) {
+        throw new Error(`THREE.BatchedMesh: Invalid instanceId ${instanceId}. Instance is either out of range or has been deleted.`);
+      }
+    }
+    /**
+     * Validates the geometry defined by the given ID.
+     *
+     * @param {number} geometryId - The geometry to validate.
+     */
+    validateGeometryId(geometryId) {
+      const geometryInfoList = this._geometryInfo;
+      if (geometryId < 0 || geometryId >= geometryInfoList.length || geometryInfoList[geometryId].active === false) {
+        throw new Error(`THREE.BatchedMesh: Invalid geometryId ${geometryId}. Geometry is either out of range or has been deleted.`);
+      }
+    }
+    /**
+     * Takes a sort a function that is run before render. The function takes a list of instances to
+     * sort and a camera. The objects in the list include a "z" field to perform a depth-ordered sort with.
+     *
+     * @param {Function} func - The custom sort function.
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    setCustomSort(func) {
+      this.customSort = func;
+      return this;
+    }
+    /**
+     * Computes the bounding box, updating {@link BatchedMesh#boundingBox}.
+     * Bounding boxes aren't computed by default. They need to be explicitly computed,
+     * otherwise they are `null`. Must be recomputed when instances change.
+     */
+    computeBoundingBox() {
+      if (this.boundingBox === null) {
+        this.boundingBox = new Box3();
+      }
+      const boundingBox = this.boundingBox;
+      const instanceInfo = this._instanceInfo;
+      boundingBox.makeEmpty();
+      for (let i = 0, l = instanceInfo.length; i < l; i++) {
+        if (instanceInfo[i].active === false) continue;
+        const geometryId = instanceInfo[i].geometryIndex;
+        this.getMatrixAt(i, _matrix$1);
+        this.getBoundingBoxAt(geometryId, _box$1).applyMatrix4(_matrix$1);
+        boundingBox.union(_box$1);
+      }
+    }
+    /**
+     * Computes the bounding sphere, updating {@link BatchedMesh#boundingSphere}.
+     * The engine computes the bounding sphere once when it is needed. Must be
+     * recomputed when instances change.
+     */
+    computeBoundingSphere() {
+      if (this.boundingSphere === null) {
+        this.boundingSphere = new Sphere();
+      }
+      const boundingSphere = this.boundingSphere;
+      const instanceInfo = this._instanceInfo;
+      boundingSphere.makeEmpty();
+      for (let i = 0, l = instanceInfo.length; i < l; i++) {
+        if (instanceInfo[i].active === false) continue;
+        const geometryId = instanceInfo[i].geometryIndex;
+        this.getMatrixAt(i, _matrix$1);
+        this.getBoundingSphereAt(geometryId, _sphere$2).applyMatrix4(_matrix$1);
+        boundingSphere.union(_sphere$2);
+      }
+    }
+    /**
+     * Adds a new instance to the batch using the geometry of the given ID and returns
+     * a new id referring to the new instance to be used by other functions.
+     *
+     * @param {number} geometryId - The ID of a previously added geometry via {@link BatchedMesh#addGeometry}.
+     * @return {number} The instance ID.
+     */
+    addInstance(geometryId) {
+      const atCapacity = this._instanceInfo.length >= this.maxInstanceCount;
+      if (atCapacity && this._availableInstanceIds.length === 0) {
+        throw new Error("THREE.BatchedMesh: Maximum item count reached.");
+      }
+      const instanceInfo = {
+        visible: true,
+        active: true,
+        geometryIndex: geometryId
+      };
+      let drawId = null;
+      if (this._availableInstanceIds.length > 0) {
+        this._availableInstanceIds.sort(ascIdSort);
+        drawId = this._availableInstanceIds.shift();
+        this._instanceInfo[drawId] = instanceInfo;
+      } else {
+        drawId = this._instanceInfo.length;
+        this._instanceInfo.push(instanceInfo);
+      }
+      const matricesTexture = this._matricesTexture;
+      _matrix$1.identity().toArray(matricesTexture.image.data, drawId * 16);
+      matricesTexture.needsUpdate = true;
+      const colorsTexture = this._colorsTexture;
+      if (colorsTexture) {
+        _whiteColor.toArray(colorsTexture.image.data, drawId * 4);
+        colorsTexture.needsUpdate = true;
+      }
+      this._visibilityChanged = true;
+      return drawId;
+    }
+    /**
+     * Adds the given geometry to the batch and returns the associated
+     * geometry id referring to it to be used in other functions.
+     *
+     * @param {BufferGeometry} geometry - The geometry to add.
+     * @param {number} [reservedVertexCount=-1] - Optional parameter specifying the amount of
+     * vertex buffer space to reserve for the added geometry. This is necessary if it is planned
+     * to set a new geometry at this index at a later time that is larger than the original geometry.
+     * Defaults to the length of the given geometry vertex buffer.
+     * @param {number} [reservedIndexCount=-1] - Optional parameter specifying the amount of index
+     * buffer space to reserve for the added geometry. This is necessary if it is planned to set a
+     * new geometry at this index at a later time that is larger than the original geometry. Defaults to
+     * the length of the given geometry index buffer.
+     * @return {number} The geometry ID.
+     */
+    addGeometry(geometry, reservedVertexCount = -1, reservedIndexCount = -1) {
+      this._initializeGeometry(geometry);
+      this._validateGeometry(geometry);
+      const geometryInfo = {
+        // geometry information
+        vertexStart: -1,
+        vertexCount: -1,
+        reservedVertexCount: -1,
+        indexStart: -1,
+        indexCount: -1,
+        reservedIndexCount: -1,
+        // draw range information
+        start: -1,
+        count: -1,
+        // state
+        boundingBox: null,
+        boundingSphere: null,
+        active: true
+      };
+      const geometryInfoList = this._geometryInfo;
+      geometryInfo.vertexStart = this._nextVertexStart;
+      geometryInfo.reservedVertexCount = reservedVertexCount === -1 ? geometry.getAttribute("position").count : reservedVertexCount;
+      const index = geometry.getIndex();
+      const hasIndex = index !== null;
+      if (hasIndex) {
+        geometryInfo.indexStart = this._nextIndexStart;
+        geometryInfo.reservedIndexCount = reservedIndexCount === -1 ? index.count : reservedIndexCount;
+      }
+      if (geometryInfo.indexStart !== -1 && geometryInfo.indexStart + geometryInfo.reservedIndexCount > this._maxIndexCount || geometryInfo.vertexStart + geometryInfo.reservedVertexCount > this._maxVertexCount) {
+        throw new Error("THREE.BatchedMesh: Reserved space request exceeds the maximum buffer size.");
+      }
+      let geometryId;
+      if (this._availableGeometryIds.length > 0) {
+        this._availableGeometryIds.sort(ascIdSort);
+        geometryId = this._availableGeometryIds.shift();
+        geometryInfoList[geometryId] = geometryInfo;
+      } else {
+        geometryId = this._geometryCount;
+        this._geometryCount++;
+        geometryInfoList.push(geometryInfo);
+      }
+      this.setGeometryAt(geometryId, geometry);
+      this._nextIndexStart = geometryInfo.indexStart + geometryInfo.reservedIndexCount;
+      this._nextVertexStart = geometryInfo.vertexStart + geometryInfo.reservedVertexCount;
+      return geometryId;
+    }
+    /**
+     * Replaces the geometry at the given ID with the provided geometry. Throws an error if there
+     * is not enough space reserved for geometry. Calling this will change all instances that are
+     * rendering that geometry.
+     *
+     * @param {number} geometryId - The ID of the geometry that should be replaced with the given geometry.
+     * @param {BufferGeometry} geometry - The new geometry.
+     * @return {number} The geometry ID.
+     */
+    setGeometryAt(geometryId, geometry) {
+      if (geometryId >= this._geometryCount) {
+        throw new Error("THREE.BatchedMesh: Maximum geometry count reached.");
+      }
+      this._validateGeometry(geometry);
+      const batchGeometry = this.geometry;
+      const hasIndex = batchGeometry.getIndex() !== null;
+      const dstIndex = batchGeometry.getIndex();
+      const srcIndex = geometry.getIndex();
+      const geometryInfo = this._geometryInfo[geometryId];
+      if (hasIndex && srcIndex.count > geometryInfo.reservedIndexCount || geometry.attributes.position.count > geometryInfo.reservedVertexCount) {
+        throw new Error("THREE.BatchedMesh: Reserved space not large enough for provided geometry.");
+      }
+      const vertexStart = geometryInfo.vertexStart;
+      const reservedVertexCount = geometryInfo.reservedVertexCount;
+      geometryInfo.vertexCount = geometry.getAttribute("position").count;
+      for (const attributeName in batchGeometry.attributes) {
+        const srcAttribute = geometry.getAttribute(attributeName);
+        const dstAttribute = batchGeometry.getAttribute(attributeName);
+        copyAttributeData(srcAttribute, dstAttribute, vertexStart);
+        const itemSize = srcAttribute.itemSize;
+        for (let i = srcAttribute.count, l = reservedVertexCount; i < l; i++) {
+          const index = vertexStart + i;
+          for (let c = 0; c < itemSize; c++) {
+            dstAttribute.setComponent(index, c, 0);
+          }
+        }
+        dstAttribute.needsUpdate = true;
+        dstAttribute.addUpdateRange(vertexStart * itemSize, reservedVertexCount * itemSize);
+      }
+      if (hasIndex) {
+        const indexStart = geometryInfo.indexStart;
+        const reservedIndexCount = geometryInfo.reservedIndexCount;
+        geometryInfo.indexCount = geometry.getIndex().count;
+        for (let i = 0; i < srcIndex.count; i++) {
+          dstIndex.setX(indexStart + i, vertexStart + srcIndex.getX(i));
+        }
+        for (let i = srcIndex.count, l = reservedIndexCount; i < l; i++) {
+          dstIndex.setX(indexStart + i, vertexStart);
+        }
+        dstIndex.needsUpdate = true;
+        dstIndex.addUpdateRange(indexStart, geometryInfo.reservedIndexCount);
+      }
+      geometryInfo.start = hasIndex ? geometryInfo.indexStart : geometryInfo.vertexStart;
+      geometryInfo.count = hasIndex ? geometryInfo.indexCount : geometryInfo.vertexCount;
+      geometryInfo.boundingBox = null;
+      if (geometry.boundingBox !== null) {
+        geometryInfo.boundingBox = geometry.boundingBox.clone();
+      }
+      geometryInfo.boundingSphere = null;
+      if (geometry.boundingSphere !== null) {
+        geometryInfo.boundingSphere = geometry.boundingSphere.clone();
+      }
+      this._visibilityChanged = true;
+      return geometryId;
+    }
+    /**
+     * Deletes the geometry defined by the given ID from this batch. Any instances referencing
+     * this geometry will also be removed as a side effect.
+     *
+     * @param {number} geometryId - The ID of the geometry to remove from the batch.
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    deleteGeometry(geometryId) {
+      const geometryInfoList = this._geometryInfo;
+      if (geometryId >= geometryInfoList.length || geometryInfoList[geometryId].active === false) {
+        return this;
+      }
+      const instanceInfo = this._instanceInfo;
+      for (let i = 0, l = instanceInfo.length; i < l; i++) {
+        if (instanceInfo[i].active && instanceInfo[i].geometryIndex === geometryId) {
+          this.deleteInstance(i);
+        }
+      }
+      geometryInfoList[geometryId].active = false;
+      this._availableGeometryIds.push(geometryId);
+      this._visibilityChanged = true;
+      return this;
+    }
+    /**
+     * Deletes an existing instance from the batch using the given ID.
+     *
+     * @param {number} instanceId - The ID of the instance to remove from the batch.
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    deleteInstance(instanceId) {
+      this.validateInstanceId(instanceId);
+      this._instanceInfo[instanceId].active = false;
+      this._availableInstanceIds.push(instanceId);
+      this._visibilityChanged = true;
+      return this;
+    }
+    /**
+     * Repacks the sub geometries in BatchedMesh to remove any unused space remaining from
+     * previously deleted geometry, freeing up space to add new geometry.
+     *
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    optimize() {
+      let nextVertexStart = 0;
+      let nextIndexStart = 0;
+      const geometryInfoList = this._geometryInfo;
+      const indices = geometryInfoList.map((e, i) => i).sort((a, b) => {
+        return geometryInfoList[a].vertexStart - geometryInfoList[b].vertexStart;
+      });
+      const geometry = this.geometry;
+      for (let i = 0, l = geometryInfoList.length; i < l; i++) {
+        const index = indices[i];
+        const geometryInfo = geometryInfoList[index];
+        if (geometryInfo.active === false) {
+          continue;
+        }
+        if (geometry.index !== null) {
+          if (geometryInfo.indexStart !== nextIndexStart) {
+            const { indexStart, vertexStart, reservedIndexCount } = geometryInfo;
+            const index2 = geometry.index;
+            const array = index2.array;
+            const elementDelta = nextVertexStart - vertexStart;
+            for (let j = indexStart; j < indexStart + reservedIndexCount; j++) {
+              array[j] = array[j] + elementDelta;
+            }
+            index2.array.copyWithin(nextIndexStart, indexStart, indexStart + reservedIndexCount);
+            index2.addUpdateRange(nextIndexStart, reservedIndexCount);
+            index2.needsUpdate = true;
+            geometryInfo.indexStart = nextIndexStart;
+          }
+          nextIndexStart += geometryInfo.reservedIndexCount;
+        }
+        if (geometryInfo.vertexStart !== nextVertexStart) {
+          const { vertexStart, reservedVertexCount } = geometryInfo;
+          const attributes = geometry.attributes;
+          for (const key in attributes) {
+            const attribute = attributes[key];
+            const { array, itemSize } = attribute;
+            array.copyWithin(nextVertexStart * itemSize, vertexStart * itemSize, (vertexStart + reservedVertexCount) * itemSize);
+            attribute.addUpdateRange(nextVertexStart * itemSize, reservedVertexCount * itemSize);
+            attribute.needsUpdate = true;
+          }
+          geometryInfo.vertexStart = nextVertexStart;
+        }
+        nextVertexStart += geometryInfo.reservedVertexCount;
+        geometryInfo.start = geometry.index ? geometryInfo.indexStart : geometryInfo.vertexStart;
+      }
+      this._nextIndexStart = nextIndexStart;
+      this._nextVertexStart = nextVertexStart;
+      this._visibilityChanged = true;
+      return this;
+    }
+    /**
+     * Returns the bounding box for the given geometry.
+     *
+     * @param {number} geometryId - The ID of the geometry to return the bounding box for.
+     * @param {Box3} target - The target object that is used to store the method's result.
+     * @return {?Box3} The geometry's bounding box. Returns `null` if no geometry has been found for the given ID.
+     */
+    getBoundingBoxAt(geometryId, target) {
+      if (geometryId >= this._geometryCount) {
+        return null;
+      }
+      const geometry = this.geometry;
+      const geometryInfo = this._geometryInfo[geometryId];
+      if (geometryInfo.boundingBox === null) {
+        const box = new Box3();
+        const index = geometry.index;
+        const position = geometry.attributes.position;
+        for (let i = geometryInfo.start, l = geometryInfo.start + geometryInfo.count; i < l; i++) {
+          let iv = i;
+          if (index) {
+            iv = index.getX(iv);
+          }
+          box.expandByPoint(_vector$5.fromBufferAttribute(position, iv));
+        }
+        geometryInfo.boundingBox = box;
+      }
+      target.copy(geometryInfo.boundingBox);
+      return target;
+    }
+    /**
+     * Returns the bounding sphere for the given geometry.
+     *
+     * @param {number} geometryId - The ID of the geometry to return the bounding sphere for.
+     * @param {Sphere} target - The target object that is used to store the method's result.
+     * @return {?Sphere} The geometry's bounding sphere. Returns `null` if no geometry has been found for the given ID.
+     */
+    getBoundingSphereAt(geometryId, target) {
+      if (geometryId >= this._geometryCount) {
+        return null;
+      }
+      const geometry = this.geometry;
+      const geometryInfo = this._geometryInfo[geometryId];
+      if (geometryInfo.boundingSphere === null) {
+        const sphere = new Sphere();
+        this.getBoundingBoxAt(geometryId, _box$1);
+        _box$1.getCenter(sphere.center);
+        const index = geometry.index;
+        const position = geometry.attributes.position;
+        let maxRadiusSq = 0;
+        for (let i = geometryInfo.start, l = geometryInfo.start + geometryInfo.count; i < l; i++) {
+          let iv = i;
+          if (index) {
+            iv = index.getX(iv);
+          }
+          _vector$5.fromBufferAttribute(position, iv);
+          maxRadiusSq = Math.max(maxRadiusSq, sphere.center.distanceToSquared(_vector$5));
+        }
+        sphere.radius = Math.sqrt(maxRadiusSq);
+        geometryInfo.boundingSphere = sphere;
+      }
+      target.copy(geometryInfo.boundingSphere);
+      return target;
+    }
+    /**
+     * Sets the given local transformation matrix to the defined instance.
+     * Negatively scaled matrices are not supported.
+     *
+     * @param {number} instanceId - The ID of an instance to set the matrix of.
+     * @param {Matrix4} matrix - A 4x4 matrix representing the local transformation of a single instance.
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    setMatrixAt(instanceId, matrix) {
+      this.validateInstanceId(instanceId);
+      const matricesTexture = this._matricesTexture;
+      const matricesArray = this._matricesTexture.image.data;
+      matrix.toArray(matricesArray, instanceId * 16);
+      matricesTexture.needsUpdate = true;
+      return this;
+    }
+    /**
+     * Returns the local transformation matrix of the defined instance.
+     *
+     * @param {number} instanceId - The ID of an instance to get the matrix of.
+     * @param {Matrix4} matrix - The target object that is used to store the method's result.
+     * @return {Matrix4} The instance's local transformation matrix.
+     */
+    getMatrixAt(instanceId, matrix) {
+      this.validateInstanceId(instanceId);
+      return matrix.fromArray(this._matricesTexture.image.data, instanceId * 16);
+    }
+    /**
+     * Sets the given color to the defined instance.
+     *
+     * @param {number} instanceId - The ID of an instance to set the color of.
+     * @param {Color|Vector4} color - The color to set the instance to. Use a `Vector4` to also define alpha.
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    setColorAt(instanceId, color) {
+      this.validateInstanceId(instanceId);
+      if (this._colorsTexture === null) {
+        this._initColorsTexture();
+      }
+      color.toArray(this._colorsTexture.image.data, instanceId * 4);
+      this._colorsTexture.needsUpdate = true;
+      return this;
+    }
+    /**
+     * Returns the color of the defined instance.
+     *
+     * @param {number} instanceId - The ID of an instance to get the color of.
+     * @param {Color|Vector4} color - The target object that is used to store the method's result.
+     * @return {Color|Vector4} The instance's color.  Use a `Vector4` to also retrieve alpha.
+     */
+    getColorAt(instanceId, color) {
+      this.validateInstanceId(instanceId);
+      if (this._colorsTexture === null) {
+        if (color.isVector4) {
+          return color.set(1, 1, 1, 1);
+        } else {
+          return color.setRGB(1, 1, 1);
+        }
+      } else {
+        return color.fromArray(this._colorsTexture.image.data, instanceId * 4);
+      }
+    }
+    /**
+     * Sets the visibility of the instance.
+     *
+     * @param {number} instanceId - The id of the instance to set the visibility of.
+     * @param {boolean} visible - Whether the instance is visible or not.
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    setVisibleAt(instanceId, visible) {
+      this.validateInstanceId(instanceId);
+      if (this._instanceInfo[instanceId].visible === visible) {
+        return this;
+      }
+      this._instanceInfo[instanceId].visible = visible;
+      this._visibilityChanged = true;
+      return this;
+    }
+    /**
+     * Returns the visibility state of the defined instance.
+     *
+     * @param {number} instanceId - The ID of an instance to get the visibility state of.
+     * @return {boolean} Whether the instance is visible or not.
+     */
+    getVisibleAt(instanceId) {
+      this.validateInstanceId(instanceId);
+      return this._instanceInfo[instanceId].visible;
+    }
+    /**
+     * Sets the geometry ID of the instance at the given index.
+     *
+     * @param {number} instanceId - The ID of the instance to set the geometry ID of.
+     * @param {number} geometryId - The geometry ID to be use by the instance.
+     * @return {BatchedMesh} A reference to this batched mesh.
+     */
+    setGeometryIdAt(instanceId, geometryId) {
+      this.validateInstanceId(instanceId);
+      this.validateGeometryId(geometryId);
+      this._instanceInfo[instanceId].geometryIndex = geometryId;
+      this._visibilityChanged = true;
+      return this;
+    }
+    /**
+     * Returns the geometry ID of the defined instance.
+     *
+     * @param {number} instanceId - The ID of an instance to get the geometry ID of.
+     * @return {number} The instance's geometry ID.
+     */
+    getGeometryIdAt(instanceId) {
+      this.validateInstanceId(instanceId);
+      return this._instanceInfo[instanceId].geometryIndex;
+    }
+    /**
+     * Get the range representing the subset of triangles related to the attached geometry,
+     * indicating the starting offset and count, or throws an error if invalid.
+     *
+     * @param {number} geometryId - The id of the geometry to get the range of.
+     * @param {Object} [target] - The target object that is used to store the method's result.
+     * @return {{
+     * 	vertexStart:number,vertexCount:number,reservedVertexCount:number,
+     * 	indexStart:number,indexCount:number,reservedIndexCount:number,
+     * 	start:number,count:number
+     * }} The result object with range data.
+     */
+    getGeometryRangeAt(geometryId, target = {}) {
+      this.validateGeometryId(geometryId);
+      const geometryInfo = this._geometryInfo[geometryId];
+      target.vertexStart = geometryInfo.vertexStart;
+      target.vertexCount = geometryInfo.vertexCount;
+      target.reservedVertexCount = geometryInfo.reservedVertexCount;
+      target.indexStart = geometryInfo.indexStart;
+      target.indexCount = geometryInfo.indexCount;
+      target.reservedIndexCount = geometryInfo.reservedIndexCount;
+      target.start = geometryInfo.start;
+      target.count = geometryInfo.count;
+      return target;
+    }
+    /**
+     * Resizes the necessary buffers to support the provided number of instances.
+     * If the provided arguments shrink the number of instances but there are not enough
+     * unused Ids at the end of the list then an error is thrown.
+     *
+     * @param {number} maxInstanceCount - The max number of individual instances that can be added and rendered by the batch.
+    */
+    setInstanceCount(maxInstanceCount) {
+      const availableInstanceIds = this._availableInstanceIds;
+      const instanceInfo = this._instanceInfo;
+      availableInstanceIds.sort(ascIdSort);
+      while (availableInstanceIds[availableInstanceIds.length - 1] === instanceInfo.length - 1) {
+        instanceInfo.pop();
+        availableInstanceIds.pop();
+      }
+      if (maxInstanceCount < instanceInfo.length) {
+        throw new Error(`THREE.BatchedMesh: Instance ids outside the range ${maxInstanceCount} are being used. Cannot shrink instance count.`);
+      }
+      const multiDrawCounts = new Int32Array(maxInstanceCount);
+      const multiDrawStarts = new Int32Array(maxInstanceCount);
+      copyArrayContents(this._multiDrawCounts, multiDrawCounts);
+      copyArrayContents(this._multiDrawStarts, multiDrawStarts);
+      this._multiDrawCounts = multiDrawCounts;
+      this._multiDrawStarts = multiDrawStarts;
+      const mergedDrawCounts = new Int32Array(maxInstanceCount);
+      const mergedDrawStarts = new Int32Array(maxInstanceCount);
+      const mergedDrawInstanceCounts = new Int32Array(maxInstanceCount);
+      copyArrayContents(this._mergedDrawCounts, mergedDrawCounts);
+      copyArrayContents(this._mergedDrawStarts, mergedDrawStarts);
+      copyArrayContents(this._mergedDrawInstanceCounts, mergedDrawInstanceCounts);
+      this._mergedDrawCounts = mergedDrawCounts;
+      this._mergedDrawStarts = mergedDrawStarts;
+      this._mergedDrawInstanceCounts = mergedDrawInstanceCounts;
+      this._maxInstanceCount = maxInstanceCount;
+      const indirectTexture = this._indirectTexture;
+      const matricesTexture = this._matricesTexture;
+      const colorsTexture = this._colorsTexture;
+      indirectTexture.dispose();
+      this._initIndirectTexture();
+      copyArrayContents(indirectTexture.image.data, this._indirectTexture.image.data);
+      matricesTexture.dispose();
+      this._initMatricesTexture();
+      copyArrayContents(matricesTexture.image.data, this._matricesTexture.image.data);
+      if (colorsTexture) {
+        colorsTexture.dispose();
+        this._initColorsTexture();
+        copyArrayContents(colorsTexture.image.data, this._colorsTexture.image.data);
+      }
+      if (this._previousMatricesTexture !== null) {
+        this._previousMatricesTexture.dispose();
+        this._previousMatricesTexture = null;
+      }
+    }
+    /**
+     * Resizes the available space in the batch's vertex and index buffer attributes to the provided sizes.
+     * If the provided arguments shrink the geometry buffers but there is not enough unused space at the
+     * end of the geometry attributes then an error is thrown.
+     *
+     * @param {number} maxVertexCount - The maximum number of vertices to be used by all unique geometries to resize to.
+     * @param {number} maxIndexCount - The maximum number of indices to be used by all unique geometries to resize to.
+    */
+    setGeometrySize(maxVertexCount, maxIndexCount) {
+      const validRanges = [...this._geometryInfo].filter((info) => info.active);
+      const requiredVertexLength = Math.max(...validRanges.map((range) => range.vertexStart + range.reservedVertexCount));
+      if (requiredVertexLength > maxVertexCount) {
+        throw new Error(`THREE.BatchedMesh: Geometry vertex values are being used outside the range ${maxVertexCount}. Cannot shrink further.`);
+      }
+      if (this.geometry.index) {
+        const requiredIndexLength = Math.max(...validRanges.map((range) => range.indexStart + range.reservedIndexCount));
+        if (requiredIndexLength > maxIndexCount) {
+          throw new Error(`THREE.BatchedMesh: Geometry index values are being used outside the range ${maxIndexCount}. Cannot shrink further.`);
+        }
+      }
+      const oldGeometry = this.geometry;
+      oldGeometry.dispose();
+      this._maxVertexCount = maxVertexCount;
+      this._maxIndexCount = maxIndexCount;
+      if (this._geometryInitialized) {
+        this._geometryInitialized = false;
+        this.geometry = new BufferGeometry();
+        this._initializeGeometry(oldGeometry);
+      }
+      const geometry = this.geometry;
+      if (oldGeometry.index) {
+        copyArrayContents(oldGeometry.index.array, geometry.index.array);
+      }
+      for (const key in oldGeometry.attributes) {
+        copyArrayContents(oldGeometry.attributes[key].array, geometry.attributes[key].array);
+      }
+      this._visibilityChanged = true;
+    }
+    raycast(raycaster, intersects2) {
+      const instanceInfo = this._instanceInfo;
+      const geometryInfoList = this._geometryInfo;
+      const matrixWorld = this.matrixWorld;
+      const batchGeometry = this.geometry;
+      _mesh.material = this.material;
+      _mesh.geometry.index = batchGeometry.index;
+      _mesh.geometry.attributes = batchGeometry.attributes;
+      if (_mesh.geometry.boundingBox === null) {
+        _mesh.geometry.boundingBox = new Box3();
+      }
+      if (_mesh.geometry.boundingSphere === null) {
+        _mesh.geometry.boundingSphere = new Sphere();
+      }
+      for (let i = 0, l = instanceInfo.length; i < l; i++) {
+        if (!instanceInfo[i].visible || !instanceInfo[i].active) {
+          continue;
+        }
+        const geometryId = instanceInfo[i].geometryIndex;
+        const geometryInfo = geometryInfoList[geometryId];
+        _mesh.geometry.setDrawRange(geometryInfo.start, geometryInfo.count);
+        this.getMatrixAt(i, _mesh.matrixWorld).premultiply(matrixWorld);
+        this.getBoundingBoxAt(geometryId, _mesh.geometry.boundingBox);
+        this.getBoundingSphereAt(geometryId, _mesh.geometry.boundingSphere);
+        _mesh.raycast(raycaster, _batchIntersects);
+        for (let j = 0, l2 = _batchIntersects.length; j < l2; j++) {
+          const intersect2 = _batchIntersects[j];
+          intersect2.object = this;
+          intersect2.batchId = i;
+          intersects2.push(intersect2);
+        }
+        _batchIntersects.length = 0;
+      }
+      _mesh.material = null;
+      _mesh.geometry.index = null;
+      _mesh.geometry.attributes = {};
+      _mesh.geometry.setDrawRange(0, Infinity);
+    }
+    copy(source) {
+      super.copy(source);
+      this.geometry = source.geometry.clone();
+      this.perObjectFrustumCulled = source.perObjectFrustumCulled;
+      this.sortObjects = source.sortObjects;
+      this.boundingBox = source.boundingBox !== null ? source.boundingBox.clone() : null;
+      this.boundingSphere = source.boundingSphere !== null ? source.boundingSphere.clone() : null;
+      this._geometryInfo = source._geometryInfo.map((info) => ({
+        ...info,
+        boundingBox: info.boundingBox !== null ? info.boundingBox.clone() : null,
+        boundingSphere: info.boundingSphere !== null ? info.boundingSphere.clone() : null
+      }));
+      this._instanceInfo = source._instanceInfo.map((info) => ({ ...info }));
+      this._availableInstanceIds = source._availableInstanceIds.slice();
+      this._availableGeometryIds = source._availableGeometryIds.slice();
+      this._nextIndexStart = source._nextIndexStart;
+      this._nextVertexStart = source._nextVertexStart;
+      this._geometryCount = source._geometryCount;
+      this._maxInstanceCount = source._maxInstanceCount;
+      this._maxVertexCount = source._maxVertexCount;
+      this._maxIndexCount = source._maxIndexCount;
+      this._geometryInitialized = source._geometryInitialized;
+      this._multiDrawCounts = source._multiDrawCounts.slice();
+      this._multiDrawStarts = source._multiDrawStarts.slice();
+      this._multiDrawBytesPerElement = source._multiDrawBytesPerElement;
+      this._mergedDrawCounts = source._mergedDrawCounts.slice();
+      this._mergedDrawStarts = source._mergedDrawStarts.slice();
+      this._mergedDrawInstanceCounts = source._mergedDrawInstanceCounts.slice();
+      this._indirectTexture = source._indirectTexture.clone();
+      this._indirectTexture.image.data = this._indirectTexture.image.data.slice();
+      this._matricesTexture = source._matricesTexture.clone();
+      this._matricesTexture.image.data = this._matricesTexture.image.data.slice();
+      if (source._colorsTexture !== null) {
+        this._colorsTexture = source._colorsTexture.clone();
+        this._colorsTexture.image.data = this._colorsTexture.image.data.slice();
+      } else {
+        this._colorsTexture = null;
+      }
+      return this;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this._matricesTexture.dispose();
+      this._matricesTexture = null;
+      this._indirectTexture.dispose();
+      this._indirectTexture = null;
+      if (this._colorsTexture !== null) {
+        this._colorsTexture.dispose();
+        this._colorsTexture = null;
+      }
+      if (this._previousMatricesTexture !== null) {
+        this._previousMatricesTexture.dispose();
+        this._previousMatricesTexture = null;
+      }
+    }
+    /**
+     * Updates the draw parameters for the next draw. Depending on {@link BatchedMesh#perObjectFrustumCulled}
+     * and {@link BatchedMesh#sortObjects}, this includes per-object frustum culling and sorting.
+     *
+     * @private
+     * @param {Camera} camera - The camera of the next draw.
+     * @param {BufferGeometry} geometry - The batch's geometry.
+     * @param {Material} material - The material of the next draw.
+     * @param {('multiDraw'|'merged')} [drawFormat='multiDraw'] - The format of the draw parameters.
+     */
+    _updateDrawParameters(camera, geometry, material, drawFormat = "multiDraw") {
+      if (!this._visibilityChanged && !this.perObjectFrustumCulled && !this.sortObjects) {
+        return;
+      }
+      const index = geometry.getIndex();
+      let bytesPerElement = index === null ? 1 : index.array.BYTES_PER_ELEMENT;
+      let multiDrawMultiplier = 1;
+      if (material.wireframe) {
+        multiDrawMultiplier = 2;
+        bytesPerElement = geometry.attributes.position.count > 65535 ? 4 : 2;
+      }
+      const instanceInfo = this._instanceInfo;
+      const multiDrawStarts = this._multiDrawStarts;
+      const multiDrawCounts = this._multiDrawCounts;
+      const mergedDrawStarts = this._mergedDrawStarts;
+      const mergedDrawCounts = this._mergedDrawCounts;
+      const mergedDrawInstanceCounts = this._mergedDrawInstanceCounts;
+      const geometryInfoList = this._geometryInfo;
+      const perObjectFrustumCulled = this.perObjectFrustumCulled;
+      const indirectTexture = this._indirectTexture;
+      const indirectArray = indirectTexture.image.data;
+      const frustum = camera.isArrayCamera ? _frustumArray : _frustum;
+      if (perObjectFrustumCulled) {
+        if (camera.isArrayCamera) {
+          frustum.setFromArrayCamera(camera);
+        } else {
+          _matrix$1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
+          frustum.setFromProjectionMatrix(
+            _matrix$1,
+            camera.coordinateSystem,
+            camera.reversedDepth
+          );
+        }
+      }
+      let multiDrawCount = 0;
+      let mergedDrawCount = 0;
+      if (this.sortObjects) {
+        _matrix$1.copy(this.matrixWorld).invert();
+        _cameraPosition.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_matrix$1);
+        _forward$1.set(0, 0, -1).transformDirection(camera.matrixWorld).transformDirection(_matrix$1);
+        for (let i = 0, l = instanceInfo.length; i < l; i++) {
+          if (instanceInfo[i].visible && instanceInfo[i].active) {
+            const geometryId = instanceInfo[i].geometryIndex;
+            this.getMatrixAt(i, _matrix$1);
+            this.getBoundingSphereAt(geometryId, _sphere$2).applyMatrix4(_matrix$1);
+            let culled = false;
+            if (perObjectFrustumCulled) {
+              culled = !frustum.intersectsSphere(_sphere$2);
+            }
+            if (!culled) {
+              const geometryInfo = geometryInfoList[geometryId];
+              const z = _temp.subVectors(_sphere$2.center, _cameraPosition).dot(_forward$1);
+              _renderList.push(geometryInfo.start, geometryInfo.count, z, i);
+            }
+          }
+        }
+        const list = _renderList.list;
+        const customSort = this.customSort;
+        if (customSort === null) {
+          list.sort(material.transparent ? sortTransparent : sortOpaque);
+        } else {
+          customSort.call(this, list, camera);
+        }
+        for (let i = 0, l = list.length; i < l; i++) {
+          const item = list[i];
+          const start = item.start * bytesPerElement * multiDrawMultiplier;
+          const count = item.count * multiDrawMultiplier;
+          if (drawFormat === "merged") {
+            if (mergedDrawCount > 0 && mergedDrawStarts[mergedDrawCount - 1] === start && mergedDrawCounts[mergedDrawCount - 1] === count) {
+              mergedDrawInstanceCounts[mergedDrawCount - 1]++;
+            } else {
+              mergedDrawStarts[mergedDrawCount] = start;
+              mergedDrawCounts[mergedDrawCount] = count;
+              mergedDrawInstanceCounts[mergedDrawCount] = 1;
+              mergedDrawCount++;
+            }
+          } else {
+            multiDrawStarts[multiDrawCount] = start;
+            multiDrawCounts[multiDrawCount] = count;
+          }
+          indirectArray[multiDrawCount] = item.index;
+          multiDrawCount++;
+        }
+        _renderList.reset();
+      } else {
+        for (let i = 0, l = instanceInfo.length; i < l; i++) {
+          if (instanceInfo[i].visible && instanceInfo[i].active) {
+            const geometryId = instanceInfo[i].geometryIndex;
+            let culled = false;
+            if (perObjectFrustumCulled) {
+              this.getMatrixAt(i, _matrix$1);
+              this.getBoundingSphereAt(geometryId, _sphere$2).applyMatrix4(_matrix$1);
+              culled = !frustum.intersectsSphere(_sphere$2);
+            }
+            if (!culled) {
+              const geometryInfo = geometryInfoList[geometryId];
+              const start = geometryInfo.start * bytesPerElement * multiDrawMultiplier;
+              const count = geometryInfo.count * multiDrawMultiplier;
+              if (drawFormat === "merged") {
+                if (mergedDrawCount > 0 && mergedDrawStarts[mergedDrawCount - 1] === start && mergedDrawCounts[mergedDrawCount - 1] === count) {
+                  mergedDrawInstanceCounts[mergedDrawCount - 1]++;
+                } else {
+                  mergedDrawStarts[mergedDrawCount] = start;
+                  mergedDrawCounts[mergedDrawCount] = count;
+                  mergedDrawInstanceCounts[mergedDrawCount] = 1;
+                  mergedDrawCount++;
+                }
+              } else {
+                multiDrawStarts[multiDrawCount] = start;
+                multiDrawCounts[multiDrawCount] = count;
+              }
+              indirectArray[multiDrawCount] = i;
+              multiDrawCount++;
+            }
+          }
+        }
+      }
+      indirectTexture.needsUpdate = true;
+      this._multiDrawCount = multiDrawCount;
+      this._mergedDrawCount = mergedDrawCount;
+      this._multiDrawBytesPerElement = bytesPerElement;
+      this._visibilityChanged = false;
+    }
+    onBeforeRender(renderer, scene, camera, geometry, material) {
+      if (renderer.isWebGPURenderer === true) {
+        if (this._visibilityChanged || this.perObjectFrustumCulled || this.sortObjects) {
+          this._indirectTexture.needsUpdate = true;
+        }
+      } else {
+        this._updateDrawParameters(camera, geometry, material);
+      }
+    }
+    onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial) {
+      if (renderer.isWebGPURenderer !== true) {
+        this._updateDrawParameters(shadowCamera, geometry, depthMaterial);
+      }
+    }
+  };
+  var LineBasicMaterial = class extends Material {
+    /**
+     * Constructs a new line basic material.
+     *
+     * @param {Object} [parameters] - An object with one or more properties
+     * defining the material's appearance. Any property of the material
+     * (including any property from inherited materials) can be passed
+     * in here. Color values can be passed any type of value accepted
+     * by {@link Color#set}.
+     */
+    constructor(parameters) {
+      super();
+      this.isLineBasicMaterial = true;
+      this.type = "LineBasicMaterial";
+      this.color = new Color(16777215);
+      this.map = null;
+      this.linewidth = 1;
+      this.linecap = "round";
+      this.linejoin = "round";
+      this.fog = true;
+      this.setValues(parameters);
+    }
+    copy(source) {
+      super.copy(source);
+      this.color.copy(source.color);
+      this.map = source.map;
+      this.linewidth = source.linewidth;
+      this.linecap = source.linecap;
+      this.linejoin = source.linejoin;
+      this.fog = source.fog;
+      return this;
+    }
+  };
+  var _vStart = /* @__PURE__ */ new Vector3();
+  var _vEnd = /* @__PURE__ */ new Vector3();
+  var _inverseMatrix$1 = /* @__PURE__ */ new Matrix4();
+  var _ray$1 = /* @__PURE__ */ new Ray();
+  var _sphere$1 = /* @__PURE__ */ new Sphere();
+  var _intersectPointOnRay = /* @__PURE__ */ new Vector3();
+  var _intersectPointOnSegment = /* @__PURE__ */ new Vector3();
+  var Line = class extends Object3D {
+    /**
+     * Constructs a new line.
+     *
+     * @param {BufferGeometry} [geometry] - The line geometry.
+     * @param {Material|Array<Material>} [material] - The line material.
+     */
+    constructor(geometry = new BufferGeometry(), material = new LineBasicMaterial()) {
+      super();
+      this.isLine = true;
+      this.type = "Line";
+      this.geometry = geometry;
+      this.material = material;
+      this.morphTargetDictionary = void 0;
+      this.morphTargetInfluences = void 0;
+      this.updateMorphTargets();
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      if (source.morphTargetInfluences !== void 0) {
+        this.morphTargetInfluences = source.morphTargetInfluences.slice();
+      } else {
+        this.morphTargetInfluences = void 0;
+      }
+      if (source.morphTargetDictionary !== void 0) {
+        this.morphTargetDictionary = Object.assign({}, source.morphTargetDictionary);
+      } else {
+        this.morphTargetDictionary = void 0;
+      }
+      this.material = Array.isArray(source.material) ? source.material.slice() : source.material;
+      this.geometry = source.geometry;
+      return this;
+    }
+    /**
+     * Computes an array of distance values which are necessary for rendering dashed lines.
+     * For each vertex in the geometry, the method calculates the cumulative length from the
+     * current point to the very beginning of the line.
+     *
+     * @return {Line} A reference to this line.
+     */
+    computeLineDistances() {
+      const geometry = this.geometry;
+      if (geometry.index === null) {
+        const positionAttribute = geometry.attributes.position;
+        const lineDistances = [0];
+        for (let i = 1, l = positionAttribute.count; i < l; i++) {
+          _vStart.fromBufferAttribute(positionAttribute, i - 1);
+          _vEnd.fromBufferAttribute(positionAttribute, i);
+          lineDistances[i] = lineDistances[i - 1];
+          lineDistances[i] += _vStart.distanceTo(_vEnd);
+        }
+        geometry.setAttribute("lineDistance", new Float32BufferAttribute(lineDistances, 1));
+      } else {
+        warn("Line.computeLineDistances(): Computation only possible with non-indexed BufferGeometry.");
+      }
+      return this;
+    }
+    /**
+     * Returns `true` if this line intersects the given frustum.
+     *
+     * @param {Frustum|FrustumArray} frustum - The frustum to test.
+     * @return {boolean} Whether this line intersects the given frustum or not.
+     */
+    intersectsFrustum(frustum) {
+      return frustum.intersectsObject(this);
+    }
+    /**
+     * Computes intersection points between a casted ray and this line.
+     *
+     * @param {Raycaster} raycaster - The raycaster.
+     * @param {Array<Object>} intersects - The target array that holds the intersection points.
+     */
+    raycast(raycaster, intersects2) {
+      const geometry = this.geometry;
+      const matrixWorld = this.matrixWorld;
+      const threshold = raycaster.params.Line.threshold;
+      const drawRange = geometry.drawRange;
+      if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+      _sphere$1.copy(geometry.boundingSphere);
+      _sphere$1.applyMatrix4(matrixWorld);
+      _sphere$1.radius += threshold;
+      if (raycaster.ray.intersectsSphere(_sphere$1) === false) return;
+      _inverseMatrix$1.copy(matrixWorld).invert();
+      _ray$1.copy(raycaster.ray).applyMatrix4(_inverseMatrix$1);
+      const localThreshold = threshold / ((this.scale.x + this.scale.y + this.scale.z) / 3);
+      const localThresholdSq = localThreshold * localThreshold;
+      const step = this.isLineSegments ? 2 : 1;
+      const index = geometry.index;
+      const attributes = geometry.attributes;
+      const positionAttribute = attributes.position;
+      if (index !== null) {
+        const start = Math.max(0, drawRange.start);
+        const end = Math.min(index.count, drawRange.start + drawRange.count);
+        for (let i = start, l = end - 1; i < l; i += step) {
+          const a = index.getX(i);
+          const b = index.getX(i + 1);
+          const intersect2 = checkIntersection(this, raycaster, _ray$1, localThresholdSq, a, b, i);
+          if (intersect2) {
+            intersects2.push(intersect2);
+          }
+        }
