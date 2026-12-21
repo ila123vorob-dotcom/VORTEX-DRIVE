@@ -1,0 +1,1000 @@
+            entryBuffer = clip;
+          }
+          stopEntry();
+          const src = context.createBufferSource();
+          src.buffer = entryBuffer;
+          src.connect(mix2);
+          src.onended = () => {
+            src.disconnect();
+            if (entrySource === src) entrySource = null;
+          };
+          src.start();
+          entrySource = src;
+        } catch (error2) {
+          console.warn("Race entry audio unavailable", error2);
+        }
+      }
+      function adjust() {
+        window.pioneer.mix(muted, settings.volume);
+        if (!mix2) return;
+        const { mode } = read();
+        const g = (mode === "run" || mode === "audio" && preview) && !muted && !document.hidden ? settings.volume * 0.01 : 0;
+        if (g === last) return;
+        last = g;
+        mix2.gain.setTargetAtTime(g, context.currentTime, g ? 0.017 : 9e-3);
+        clearTimeout(quiet);
+        if (!g) {
+          stopEntry();
+          meter(0);
+          quiet = setTimeout(() => {
+            if (!last && context.state === "running") context.suspend().catch(() => {
+            });
+          }, 160);
+        } else if (context.state === "suspended") context.resume().catch(() => {
+        });
+      }
+      function reset() {
+        stopEntry();
+        clean = true;
+      }
+      function sync() {
+        if (!node) return;
+        const { car, mode } = read();
+        adjust();
+        if (!last) return;
+        if (mode === "audio" && preview) {
+          const now = performance.now(), t = (now - since) * 1e-3;
+          const ramp = Math.min(1, t * 3), phase = t % 5.8;
+          const power = preview === "gas" ? ramp * (phase < 3.75 ? 0.89 + 0.1 * Math.sin(phase * 2) : 0.035) : 0;
+          const rpm = preview === "idle" ? 855 + 12 * Math.sin(t * 2.7) : 1400 + (phase < 3.75 ? 3800 * phase / 3.75 : 3800 * Math.exp(-(phase - 3.75) * 2.1));
+          latest = { rpm, gas: power, gear: 1, brake: 0, cut: 0, speed: 0, slip: 0, snow: 0, rough: 0, l: 0, r: 0, impact: 0, road: 0, reset: clean, preview: true };
+          if (now - stamp > 75) {
+            stamp = now;
+            rpmLabel.textContent = Math.round(rpm / 10) * 10 + " \u043E\u0431/\u043C\u0438\u043D";
+          }
+        } else if (mode === "run" && car) latest = driveSoundState(car, settings.surface * 0.01, clean);
+        else return;
+        if (!waveReady && lastLantern && car && car.distance > lanternWaveStart - 620 && car.distance < 63300) {
+          const pcm = getWavePCM();
+          if (node.port) node.port.postMessage({ waveLoop: pcm });
+          else node.attachWave(pcm);
+          waveReady = true;
+        }
+        latest.exhaust = settings.exhaust * 0.01;
+        if (!node.port || mixDirty) latest.mix = settings;
+        clean = false;
+        if (node.port) {
+          node.port.postMessage(latest);
+          mixDirty = false;
+        }
+      }
+      function failure() {
+        muted = true;
+        stop();
+        labels();
+        adjust();
+        notify(tr("\u0417\u0432\u0443\u043A \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0432 \u044D\u0442\u043E\u043C \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435"));
+      }
+      async function start() {
+        if (!context) {
+          context = new AudioContext({ latencyHint: "interactive" });
+          drawFilter?.();
+          mix2 = context.createGain();
+          mix2.gain.value = 0;
+          mix2.connect(context.destination);
+        }
+        if (context.state !== "running") context.resume().catch(() => {
+        });
+        if (node || init) return;
+        init = true;
+        try {
+          if (context.audioWorklet) {
+            const code = "const createHits=(" + createImpactLayer.toString() + ");const createWipers=(" + createWiperLayer.toString() + ");const createWave=(" + createWaveLayer.toString() + ");const synth=(" + makeStraightSix.toString() + ');registerProcessor("winter-six",class extends AudioWorkletProcessor{constructor(){super();this.run=synth(sampleRate);this.port.onmessage=e=>{if(e.data.hitPCM){this.run.impactFx=createHits(sampleRate,e.data.hitPCM);return}if(e.data.wipers){this.run.wiperFx=createWipers(sampleRate,e.data.wipers);return}if(e.data.waveLoop){this.run.waveFx=createWave(sampleRate,e.data.waveLoop);return}if(this.s?.reset)e.data.reset=true;if(!e.data.mix)e.data.mix=this.s?.mix;this.s=e.data}}process(i,o){if(this.s){this.run(o[0][0],o[0][1],this.s);if(this.s.preview&&currentFrame%2048===0)this.port.postMessage(this.run.reduction)}return true}});';
+            const local = location.protocol === "file:";
+            const url = local ? "data:text/javascript;charset=utf-8," + encodeURIComponent(code) : URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+            try {
+              await context.audioWorklet.addModule(url);
+              node = new AudioWorkletNode(context, "winter-six", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+              node.port.postMessage({ hitPCM: getImpactPCM() });
+              node.port.postMessage({ wipers: getWiperPCM() });
+              node.onprocessorerror = failure;
+              node.port.onmessage = (e) => meter(e.data);
+            } catch {
+              node = null;
+            } finally {
+              if (!local) URL.revokeObjectURL(url);
+            }
+          }
+          if (!node) {
+            const render = makeStraightSix(context.sampleRate);
+            render.impactFx = createImpactLayer(context.sampleRate, getImpactPCM());
+            render.wiperFx = createWiperLayer(context.sampleRate, getWiperPCM());
+            node = context.createScriptProcessor(1024, 0, 2);
+            node.attachWave = (pcm) => {
+              render.waveFx = createWaveLayer(context.sampleRate, pcm);
+            };
+            node.onaudioprocess = (e) => {
+              const out = e.outputBuffer;
+              if (latest) render(out.getChannelData(0), out.getChannelData(1), latest);
+              if (latest?.preview) meter(render.reduction);
+            };
+          }
+          node.connect(mix2);
+          mixDirty = true;
+          sync();
+        } finally {
+          init = null;
+        }
+      }
+      function wake() {
+        if (!muted && settings.volume && (!node || context.state !== "running")) start().catch(failure);
+      }
+      function stop() {
+        if (!preview) return;
+        preview = "";
+        clean = true;
+        rpmLabel.textContent = "\u2014 \u043E\u0431/\u043C\u0438\u043D";
+        meter(0);
+        labels();
+        adjust();
+      }
+      function toggle() {
+        muted = !muted;
+        save("mute", muted ? "1" : "0");
+        if (muted) stop();
+        if (!muted && !settings.volume) {
+          byId("volume").value = "80";
+          byId("volume").oninput();
+        }
+        labels();
+        clean = true;
+        if (!muted && read().mode === "run") wake();
+        adjust();
+        sync();
+      }
+      function test(name) {
+        if (preview === name) {
+          stop();
+          return;
+        }
+        if (muted) toggle();
+        if (!settings.volume) {
+          byId("volume").focus();
+          return;
+        }
+        if (!preview) clean = true;
+        preview = name;
+        since = performance.now();
+        stamp = 0;
+        labels();
+        wake();
+        adjust();
+        sync();
+      }
+      button.onclick = (e) => {
+        e.currentTarget.blur();
+        toggle();
+      };
+      if (studioMixer) {
+        menu.onclick = button.onclick;
+        idle.onclick = () => test("idle");
+        gas.onclick = () => test("gas");
+      }
+      window.pioneer.stopEntry = stopEntry;
+      window.pioneer.mix(muted, settings.volume);
+      labels();
+      return {
+        wake,
+        toggle,
+        sync,
+        reset,
+        adjust,
+        show,
+        stop,
+        labels,
+        enterRace,
+        dispose() {
+          node?.disconnect();
+          if (context && context.state !== "closed") context.close().catch(() => {
+          });
+        },
+        preset: () => ({ ...settings })
+      };
+    }
+    function radioTimeline() {
+      const cues = [];
+      let previous = null;
+      return {
+        cues,
+        cut() {
+          previous = null;
+        },
+        tick(tick) {
+          const live = window.pioneer.captureMusic();
+          if (live.audible) {
+            if (!previous || previous.revision !== live.revision || previous.file !== live.file || previous.volume !== live.volume || previous.processed !== live.processed) {
+              previous = {
+                first: tick,
+                last: tick,
+                revision: live.revision,
+                file: live.file,
+                offset: live.position,
+                volume: live.volume,
+                processed: live.processed,
+                settings: { ...live.settings }
+              };
+              cues.push(previous);
+            }
+            previous.last = tick + 1;
+          } else previous = null;
+          return live.display;
+        }
+      };
+    }
+    function movieStereo(cues, rate, signal) {
+      if (!cues.length) return null;
+      const perTick = rate / rideTickRate;
+      const windowSize = rate * 8, fade = rate * 6e-3 | 0;
+      let index = 0, decoded = null, file = null, buffer = null, start = 0, end = 0;
+      const offline2 = (n) => new OfflineAudioContext(2, n, rate);
+      async function render(cue, first) {
+        if (file !== cue.file) {
+          file = decoded = null;
+          const bytes = await cue.file.arrayBuffer();
+          signal.throwIfAborted();
+          decoded = await offline2(1).decodeAudioData(bytes);
+          file = cue.file;
+        }
+        signal.throwIfAborted();
+        start = first;
+        end = Math.min(cue.last * perTick, first + windowSize);
+        const pos = cue.offset + (first - cue.first * perTick) / rate;
+        const history2 = Math.floor(Math.min(0.18, pos) * rate);
+        const ac = offline2(end - start + history2), src = ac.createBufferSource();
+        src.buffer = decoded;
+        if (cue.processed) {
+          const fx2 = window.pioneer.cabinForMovie(ac, src);
+          fx2.tune(cue.settings, false, true);
+          fx2.volume(cue.volume, true);
+        } else {
+          const gain = ac.createGain();
+          gain.gain.value = cue.volume;
+          src.connect(gain);
+          gain.connect(ac.destination);
+        }
+        src.start(0, Math.max(0, pos - history2 / rate));
+        const rendered = await ac.startRendering();
+        buffer = [0, 1].map((ch) => rendered.getChannelData(ch).subarray(history2));
+        signal.throwIfAborted();
+      }
+      const ceiling = (x) => Math.abs(x) < 0.9 ? x : Math.sign(x) * (0.9 + 0.095 * Math.tanh((Math.abs(x) - 0.9) / 0.095));
+      return async (first, left, right) => {
+        const limit = first + left.length;
+        while (index < cues.length) {
+          const cue = cues[index], from = cue.first * perTick, to = cue.last * perTick;
+          if (from >= limit) return;
+          if (first >= to) {
+            index++;
+            buffer = null;
+            continue;
+          }
+          const sample = Math.max(first, from);
+          if (!buffer || sample >= end) await render(cue, sample);
+          const stop = Math.min(end, limit);
+          for (let pos = sample; pos < stop; pos++) {
+            const i = pos - first, k = pos - start;
+            const level = Math.min(1, (pos - from) / fade, (to - 1 - pos) / fade);
+            left[i] = ceiling(left[i] + buffer[0][k] * level);
+            right[i] = ceiling(right[i] + buffer[1][k] * level);
+          }
+          first = stop;
+          if (stop >= to) {
+            index++;
+            buffer = null;
+          }
+          if (stop === limit) return;
+        }
+      };
+    }
+    function makeMovieMux(width, height, fps, sampleRate = 48e3) {
+      const rates = [96e3, 88200, 64e3, 48e3, 44100, 32e3, 24e3, 22050, 16e3, 12e3, 11025, 8e3, 7350];
+      const rateIndex = rates.indexOf(sampleRate);
+      const check = (ok, message) => {
+        if (!ok) throw new Error("MP4: " + message);
+      };
+      check([width, height].every((x) => Number.isInteger(x) && x > 0 && x <= 65535), "invalid dimensions");
+      check(rateIndex >= 0 && sampleRate < 65536, "unsupported AAC sample rate");
+      check(Number.isInteger(fps) && fps > 0 && 9e4 % fps === 0 && sampleRate % fps === 0, "unsupported frame rate");
+      const zeros = (n) => new Uint8Array(n), bytes = (...v2) => Uint8Array.of(...v2);
+      const u16 = (n) => bytes(n >>> 8, n), u24 = (n) => bytes(n >>> 16, n >>> 8, n);
+      const u32 = (n) => bytes(n >>> 24, n >>> 16, n >>> 8, n);
+      const u64 = (n) => bytes(...u32(Math.floor(n / 4294967296)), ...u32(n));
+      const ascii = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+      function join(...parts) {
+        const data = zeros(parts.reduce((size, p) => size + p.length, 0));
+        let i = 0;
+        for (const p of parts) {
+          data.set(p, i);
+          i += p.length;
+        }
+        return data;
+      }
+      const box = (tag, ...p) => join(u32(p.reduce((size, b) => size + b.length, 8)), ascii(tag), ...p);
+      const full = (tag, flags, ...p) => box(tag, u32(flags), ...p);
+      const matrix = join(u32(65536), zeros(12), u32(65536), zeros(12), u32(1073741824));
+      const ftyp = box("ftyp", ascii("isom"), u32(512), ascii("isomiso2avc1mp41mp42"));
+      const track = () => ({ sizes: [], offsets: [], keys: [], first: null, last: null, config: null, bytes: 0, maxSize: 0 });
+      const v = track(), a = track();
+      const pages = [];
+      let page = null, used = 0, total = 0, done = false;
+      function seal() {
+        if (used) pages.push(new Blob([page.subarray(0, used)]));
+        used = 0;
+      }
+      function append(t, c, meta) {
+        check(!done, "already finished");
+        const n = c.byteLength, ts = c.timestamp;
+        check(n > 0 && Number.isSafeInteger(ts), "empty or invalid chunk");
+        if (t === v) {
+          check(t.last === null || ts > t.last, "AVC requires presentation order (no B frames)");
+          check(t.last !== null || c.type === "key", "first frame must be a keyframe");
+        }
+        const config = meta?.decoderConfig, desc = config?.description;
+        if (desc?.byteLength) {
+          const b = ArrayBuffer.isView(desc) ? new Uint8Array(desc.buffer, desc.byteOffset, desc.byteLength) : new Uint8Array(desc);
+          if (!t.config) t.config = b.slice();
+          else check(b.length === t.config.length && b.every((x, i) => x === t.config[i]), "decoder configuration changed");
+        }
+        if (t === v && config?.colorSpace) t.color = config.colorSpace;
+        if (used + n > (page?.length || 0)) seal();
+        if (!page || n > page.length) page = zeros(Math.max(4 * 1024 * 1024, n));
+        c.copyTo(page.subarray(used, used + n));
+        if (t.first === null) t.first = ts;
+        t.last = ts;
+        if (t === v && c.type === "key") t.keys.push(t.sizes.length + 1);
+        t.offsets.push(total);
+        t.sizes.push(n);
+        t.bytes += n;
+        t.maxSize = Math.max(t.maxSize, n);
+        used += n;
+        total += n;
+      }
+      function video(chunk, metadata) {
+        append(v, chunk, metadata);
+      }
+      function audio(chunk, metadata) {
+        append(a, chunk, metadata);
+      }
+      function avc1() {
+        check(v.config?.length >= 7 && v.config[0] === 1, "missing avcC, request AVC format avc");
+        const cs = v.color;
+        const prim = { bt709: 1, bt470bg: 5, smpte170m: 6, bt2020: 9 }[cs?.primaries];
+        const tr2 = { bt709: 1, smpte170m: 6, "iec61966-2-1": 13, "bt2020-10": 14, pq: 16, hlg: 18 }[cs?.transfer];
+        const mat = { rgb: 0, bt709: 1, bt470bg: 5, smpte170m: 6, "bt2020-ncl": 9 }[cs?.matrix];
+        const colr = cs && [prim, tr2, mat].some((x) => x != null) ? box("colr", ascii("nclx"), u16(prim ?? 2), u16(tr2 ?? 2), u16(mat ?? 2), bytes(cs.fullRange ? 128 : 0)) : zeros(0);
+        return box(
+          "avc1",
+          zeros(6),
+          u16(1),
+          zeros(16),
+          u16(width),
+          u16(height),
+          u32(72 * 65536),
+          u32(72 * 65536),
+          zeros(4),
+          u16(1),
+          zeros(32),
+          u16(24),
+          u16(65535),
+          box("avcC", v.config),
+          colr
+        );
+      }
+      function descriptor(tag, ...parts) {
+        const b = join(...parts), len = [b.length & 127];
+        for (let n = b.length >>> 7; n; n >>>= 7) len.unshift(128 | n & 127);
+        return join(bytes(tag, ...len), b);
+      }
+      function mp4a() {
+        const asc = a.config || u16(2 << 11 | rateIndex << 7 | 2 << 3);
+        check(asc.length >= 2 && asc[0] >>> 3 === 2 && (asc[0] & 7) * 2 + (asc[1] >>> 7) === rateIndex && (asc[1] >>> 3 & 15) === 2 && !(asc[1] & 4), "expected AAC-LC stereo, 1024 samples per packet");
+        const avg = Math.round(8 * a.bytes * sampleRate / (1024 * a.sizes.length));
+        const maxRate = Math.ceil(8 * a.maxSize * sampleRate / 1024);
+        const decoder = descriptor(4, bytes(64, 21), u24(a.maxSize), u32(maxRate), u32(avg), descriptor(5, asc));
+        const es = descriptor(3, u16(2), bytes(0), decoder, descriptor(6, bytes(2)));
+        return box(
+          "mp4a",
+          zeros(6),
+          u16(1),
+          zeros(8),
+          u16(2),
+          u16(16),
+          zeros(4),
+          u32(sampleRate * 65536),
+          full("esds", 0, es)
+        );
+      }
+      function table(values, base = 0, wide = false) {
+        const stride = wide ? 8 : 4, data = zeros(values.length * stride), view = new DataView(data.buffer);
+        for (let i = 0; i < values.length; i++) {
+          const n = base + values[i], off = i * stride;
+          if (wide) view.setUint32(off, Math.floor(n / 4294967296));
+          view.setUint32(off + stride - 4, n);
+        }
+        return data;
+      }
+      function trak(t, base, movieDuration) {
+        const video2 = t === v, n = t.sizes.length, scale = video2 ? 9e4 : sampleRate, delta = video2 ? 9e4 / fps : 1024;
+        const length = n * delta;
+        check(length <= 4294967295, "track too long for version 0 mdhd");
+        const skip = video2 ? 0 : Math.max(0, Math.round((v.first - a.first) * sampleRate / 1e6));
+        const duration = video2 ? movieDuration : Math.min(movieDuration, length - skip);
+        check(duration > 0, "empty audio after priming");
+        const edts = video2 || !skip && duration === length ? zeros(0) : box("edts", full("elst", 0, u32(1), u32(duration), u32(skip), u16(1), u16(0)));
+        const tkhd = full(
+          "tkhd",
+          7,
+          zeros(8),
+          u32(video2 ? 1 : 2),
+          zeros(4),
+          u32(duration),
+          zeros(12),
+          u16(video2 ? 0 : 256),
+          zeros(2),
+          matrix,
+          u32(video2 ? width * 65536 : 0),
+          u32(video2 ? height * 65536 : 0)
+        );
+        const mdhd = full("mdhd", 0, zeros(8), u32(scale), u32(length), u16(21956), zeros(2));
+        const hdlr = full(
+          "hdlr",
+          0,
+          zeros(4),
+          ascii(video2 ? "vide" : "soun"),
+          zeros(12),
+          ascii(video2 ? "VideoHandler" : "SoundHandler"),
+          bytes(0)
+        );
+        const dinf = box("dinf", full("dref", 0, u32(1), full("url ", 1)));
+        const wide = base + t.offsets[n - 1] > 4294967295;
+        const stbl = box(
+          "stbl",
+          full("stsd", 0, u32(1), video2 ? avc1() : mp4a()),
+          full("stts", 0, u32(1), u32(n), u32(delta)),
+          video2 ? full("stss", 0, u32(t.keys.length), table(t.keys)) : zeros(0),
+          full("stsc", 0, u32(1), u32(1), u32(1), u32(1)),
+          full("stsz", 0, u32(0), u32(n), table(t.sizes)),
+          full(wide ? "co64" : "stco", 0, u32(n), table(t.offsets, base, wide))
+        );
+        const minf = box("minf", video2 ? full("vmhd", 1, zeros(8)) : full("smhd", 0, zeros(4)), dinf, stbl);
+        return box("trak", tkhd, edts, box("mdia", mdhd, hdlr, minf));
+      }
+      function finish(priming = 0) {
+        if (a.first === v.first && a.sizes.length * 1024 - v.sizes.length * (sampleRate / fps) >= priming)
+          a.first -= Math.round(priming * 1e6 / sampleRate);
+        check(!done, "already finished");
+        check(v.sizes.length > 0, "no video");
+        const duration = v.sizes.length * (sampleRate / fps);
+        const mdat = total + 8 > 4294967295 ? join(u32(1), ascii("mdat"), u64(total + 16)) : join(u32(total + 8), ascii("mdat"));
+        const base = ftyp.length + mdat.length;
+        const mvhd = full(
+          "mvhd",
+          0,
+          zeros(8),
+          u32(sampleRate),
+          u32(duration),
+          u32(65536),
+          u16(256),
+          zeros(10),
+          matrix,
+          zeros(24),
+          u32(a.sizes.length ? 3 : 2)
+        );
+        const moov = box("moov", mvhd, trak(v, base, duration), a.sizes.length ? trak(a, base, duration) : zeros(0));
+        seal();
+        page = null;
+        done = true;
+        const result = new Blob([ftyp, mdat, ...pages, moov], { type: "video/mp4" });
+        pages.length = 0;
+        for (const t of [v, a]) t.sizes.length = t.offsets.length = t.keys.length = 0;
+        return result;
+      }
+      return { video, audio, finish };
+    }
+    const rideVideo = {
+      codec: "avc1.64002a",
+      width: 1920,
+      height: 1080,
+      bitrate: 34e6,
+      framerate: 30,
+      latencyMode: "realtime",
+      avc: { format: "avc" }
+    };
+    const rideAudio = { codec: "mp4a.40.2", sampleRate: 48e3, numberOfChannels: 2, bitrate: 192e3, aac: { format: "aac" } };
+    const rideTickRate = 120, rideSoundRate = 60;
+    const rideTicksPerFrame = rideTickRate / rideVideo.framerate, rideTicksPerBlock = rideTickRate / rideSoundRate;
+    async function canExportRide() {
+      if (!window.VideoEncoder || !window.AudioEncoder || !window.VideoFrame || !window.AudioData) return false;
+      try {
+        const [video, audio] = await Promise.all([VideoEncoder.isConfigSupported(rideVideo), AudioEncoder.isConfigSupported(rideAudio)]);
+        return video.supported && audio.supported;
+      } catch {
+        return false;
+      }
+    }
+    async function encodeRide(canvas, frames, next, progress, signal, ticks, cues = []) {
+      const { width, height, framerate: fps } = rideVideo, { sampleRate, numberOfChannels } = rideAudio;
+      const music = movieStereo(cues, sampleRate, signal);
+      const mux = makeMovieMux(width, height, fps, sampleRate);
+      const yieldTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+      let fault = null, video, audio, videoPackets = 0, audioPackets = 0;
+      const error2 = (e) => {
+        fault = e;
+      };
+      function check() {
+        signal.throwIfAborted();
+        if (fault) throw fault;
+      }
+      const blocksPerFrame = rideSoundRate / fps, block = sampleRate / rideSoundRate;
+      const activeSamples = ticks * (sampleRate / rideTickRate);
+      const sound = makeStraightSix(sampleRate), pcm = new Float32Array(block * numberOfChannels);
+      sound.impactFx = createImpactLayer(sampleRate, getImpactPCM());
+      sound.wiperFx = createWiperLayer(sampleRate, getWiperPCM());
+      const left = pcm.subarray(0, block), right = pcm.subarray(block);
+      const time = (i) => Math.round(i * 1e6 / fps);
+      try {
+        video = new VideoEncoder({ error: error2, output: (c, m) => {
+          try {
+            mux.video(c, m);
+            videoPackets++;
+          } catch (e) {
+            error2(e);
+          }
+        } });
+        audio = new AudioEncoder({ error: error2, output: (c, m) => {
+          try {
+            mux.audio(c, m);
+            audioPackets++;
+          } catch (e) {
+            error2(e);
+          }
+        } });
+        video.configure(rideVideo);
+        audio.configure(rideAudio);
+        for (let i = 0; i < frames; i++) {
+          if (i % 3 === 0) await yieldTask();
+          check();
+          while (video.encodeQueueSize >= 4 || audio.encodeQueueSize + blocksPerFrame > 12) {
+            await yieldTask();
+            check();
+          }
+          const states = next(i);
+          const timestamp = time(i);
+          const frame = new VideoFrame(canvas, { timestamp, duration: time(i + 1) - timestamp, alpha: "discard" });
+          try {
+            video.encode(frame, { keyFrame: i % (2 * fps) === 0 });
+          } finally {
+            frame.close();
+          }
+          for (let b = 0; b < blocksPerFrame; b++) {
+            const first = (i * blocksPerFrame + b) * block;
+            if (first >= activeSamples) pcm.fill(0);
+            else {
+              const state = states[b];
+              if (state.wave && !sound.waveFx) sound.waveFx = createWaveLayer(sampleRate, getWavePCM());
+              sound(left, right, state);
+              const volume = state.mix.volume * 0.01;
+              for (let j = 0; j < block; j++) {
+                const pos = first + j;
+                const gain = volume * Math.max(0, Math.min(1, pos / 384, (activeSamples - 1 - pos) / 384));
+                left[j] *= gain;
+                right[j] *= gain;
+              }
+            }
+            if (music) await music(first, left, right);
+            const data = new AudioData({
+              format: "f32-planar",
+              sampleRate,
+              numberOfChannels,
+              numberOfFrames: block,
+              timestamp: Math.round(first * 1e6 / sampleRate),
+              data: pcm
+            });
+            try {
+              audio.encode(data);
+            } finally {
+              data.close();
+            }
+          }
+          if (i % 3 === 0 || i === frames - 1) progress(i + 1, frames);
+        }
+        await Promise.all([video.flush(), audio.flush()]);
+        check();
+        if (videoPackets !== frames || !audioPackets) throw Error("Incomplete output");
+        const priming = /Mac/.test(navigator.platform) && /Chrome\//.test(navigator.userAgent) ? 2112 : 0;
+        return mux.finish(priming);
+      } finally {
+        for (const encoder of [video, audio]) if (encoder && encoder.state !== "closed") encoder.close();
+      }
+    }
+    function rideRecorder({ get, click, mode, home, pause, flash, display, settings, checkpoint, replay }) {
+      const panel = get("moviePanel"), record = get("movie"), inMenu = get("moviePause");
+      const title = get("movieTitle"), detail2 = get("movieDetail"), track = get("movieTrack"), bar = get("movieBar");
+      const link = get("movieDownload"), again = get("movieAgain"), last = get("movieLast"), close = get("movieClose");
+      const support = canExportRide();
+      let writing = false, tape = null, config = null, job = null, wipe = false, url = null, second = -1, ready = null;
+      const clock = () => display(tape.ticks.length / rideTickRate).split(".")[0];
+      function labels() {
+        const waiting = writing && !tape.ticks.length;
+        const state = mode() === "pause" ? home() : mode();
+        const allowed = state === "ready" || state === "run";
+        record.hidden = !allowed;
+        inMenu.hidden = !allowed;
+        get("movieRetry").hidden = writing || !tape?.ticks.length;
+        const label = tr(!writing ? "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0437\u0430\u0435\u0437\u0434" : waiting ? "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C" : "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C");
+        record.setAttribute("aria-pressed", String(writing));
+        record.setAttribute("aria-label", label);
+        record.title = label + " \xB7 V";
+        get("movieText").textContent = !writing ? label : waiting ? tr("\u0416\u0434\u0443 \u0441\u0442\u0430\u0440\u0442\u0430") : tr("\u0421\u0442\u043E\u043F") + " \xB7 " + clock();
+        get("moviePauseText").textContent = label;
+        inMenu.setAttribute("aria-pressed", String(writing));
+      }
+      function step(input) {
+        if (!writing) return;
+        if (!tape.ticks.length) tape.start = checkpoint();
+        if (!config) config = settings();
+        tape.ticks.push({ radio: tape.radio.tick(tape.ticks.length), input, config, wipe, yaw: userYaw, pitch: lookUp, roll: userRoll });
+        wipe = false;
+        const sec = Math.floor(tape.ticks.length / rideTickRate);
+        if (second !== sec) {
+          second = sec;
+          labels();
+        }
+      }
+      function show() {
+        if (!panel.open) panel.showModal();
+        track.hidden = again.hidden = link.hidden = true;
+        close.disabled = false;
+        close.textContent = tr("\u0417\u0430\u043A\u0440\u044B\u0442\u044C");
+        close.focus({ preventScroll: true });
+      }
+      function unsupported() {
+        show();
+        title.textContent = tr("\u042D\u043A\u0441\u043F\u043E\u0440\u0442 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D");
+        detail2.textContent = tr("\u041E\u0442\u043A\u0440\u043E\u0439 \u044D\u0442\u043E\u0442 \u0444\u0430\u0439\u043B \u0432 Chrome \u043D\u0430 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0435 \u0441 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u043A\u043E\u0439 \u043A\u043E\u0434\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F H.264 \u0438 AAC.");
+      }
+      support.then((ok) => {
+        ready = ok;
+      });
+      function toggle() {
+        if (panel.open) return;
+        if (writing) {
+          stop();
+          return;
+        }
+        const state = mode() === "pause" ? home() : mode();
+        if (state !== "ready" && state !== "run") return;
+        if (ready === false) {
+          if (mode() === "run") pause();
+          unsupported();
+          return;
+        }
+        tape = { ticks: [], start: null, radio: radioTimeline() };
+        config = null;
+        second = -1;
+        writing = true;
+        wipe = false;
+        labels();
+        flash(tr(state === "ready" ? "\u0417\u0430\u043F\u0438\u0441\u044C \u043D\u0430\u0447\u043D\u0451\u0442\u0441\u044F \u0441\u043E \u0441\u0442\u0430\u0440\u0442\u043E\u043C \xB7 V \u0434\u043B\u044F \u043E\u0442\u043C\u0435\u043D\u044B" : "\u0417\u0430\u043F\u0438\u0441\u044C \xB7 V \u0434\u043B\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u0438\u044F"));
+      }
+      function stop() {
+        if (!writing) return;
+        writing = false;
+        labels();
+        if (!tape.ticks.length) {
+          tape = null;
+          flash(tr("\u0417\u0430\u043F\u0438\u0441\u044C \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u0430"));
+          return;
+        }
+        if (mode() === "run") pause();
+        exportMovie();
+      }
+      function dismiss() {
+        if (job) {
+          job.abort();
+          close.disabled = true;
+          close.textContent = tr("\u041E\u0442\u043C\u0435\u043D\u044F\u0435\u043C\u2026");
+          return;
+        }
+        panel.close();
+        document.activeElement?.blur();
+      }
+      function finished() {
+        show();
+        title.textContent = tr("\u0417\u0430\u0435\u0437\u0434 \u0433\u043E\u0442\u043E\u0432");
+        detail2.textContent = tr("{0} \xB7 {1} \u041C\u0411 \xB7 \u0421\u0442\u0435\u0440\u0435\u043E \xB7 \u0411\u0435\u0437 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430", localNumber(link.dataset.duration), localNumber(link.dataset.megabytes));
+        link.hidden = false;
+        link.focus({ preventScroll: true });
+      }
+      async function exportMovie() {
+        if (job || !tape?.ticks.length) return;
+        show();
+        title.textContent = tr("\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u0432\u0438\u0434\u0435\u043E");
+        detail2.textContent = tr("\u0417\u0430\u0435\u0437\u0434 {0} \xB7 \u0411\u0435\u0437 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430 \u0438 \u043F\u0430\u0443\u0437", clock());
+        close.textContent = tr("\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C");
+        track.hidden = false;
+        bar.style.width = "0%";
+        track.setAttribute("aria-valuenow", "0");
+        const frames = Math.ceil(tape.ticks.length / rideTicksPerFrame);
+        const duration = display(frames / rideVideo.framerate);
+        const controller = job = new AbortController();
+        try {
+          if (!await support) {
+            unsupported();
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 35));
+          controller.signal.throwIfAborted();
+          const blob = await replay(tape, frames, (n, total) => {
+            const percent = Math.floor(n * 100 / total);
+            title.textContent = percent === 100 ? tr("\u0421\u0431\u043E\u0440\u043A\u0430 MP4") : tr("\u042D\u043A\u0441\u043F\u043E\u0440\u0442 \xB7 {0}%", percent);
+            bar.style.width = percent + "%";
+            track.setAttribute("aria-valuenow", percent);
+            detail2.textContent = tr("{0} \u0438\u0437 {1} \xB7 \u041E\u0441\u0442\u0430\u0432\u044C \u0432\u043A\u043B\u0430\u0434\u043A\u0443 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439", display(n / rideVideo.framerate).split(".")[0], duration.split(".")[0]);
+          }, controller.signal);
+          controller.signal.throwIfAborted();
+          const source = URL.createObjectURL(blob);
+          if (url) URL.revokeObjectURL(url);
+          link.href = url = source;
+          link.download = "Minus-34-" + (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace(/[T:]/g, "-") + ".mp4";
+          link.dataset.duration = duration;
+          link.dataset.megabytes = (blob.size / 1e6).toFixed(1);
+          last.hidden = false;
+          tape = config = null;
+          finished();
+        } catch (e) {
+          show();
+          again.hidden = false;
+          title.textContent = controller.signal.aborted ? tr("\u042D\u043A\u0441\u043F\u043E\u0440\u0442 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D") : tr("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0431\u0440\u0430\u0442\u044C \u0432\u0438\u0434\u0435\u043E");
+          detail2.textContent = tr("\u0417\u0430\u0435\u0437\u0434 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D \u0434\u043E \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0439 \u0437\u0430\u043F\u0438\u0441\u0438 \u0438\u043B\u0438 \u0437\u0430\u043A\u0440\u044B\u0442\u0438\u044F \u0432\u043A\u043B\u0430\u0434\u043A\u0438. \u041C\u043E\u0436\u043D\u043E \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u044D\u043A\u0441\u043F\u043E\u0440\u0442.");
+          if (!controller.signal.aborted) console.error("Export", e);
+        } finally {
+          job = null;
+          close.disabled = false;
+          close.textContent = tr("\u0417\u0430\u043A\u0440\u044B\u0442\u044C");
+          get("movieRetry").hidden = !tape?.ticks.length;
+        }
+      }
+      click("movie", toggle);
+      click("moviePause", toggle);
+      click("movieClose", dismiss);
+      click("movieAgain", exportMovie);
+      click("movieRetry", exportMovie);
+      click("movieLast", finished);
+      panel.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        dismiss();
+      });
+      return {
+        step,
+        toggle,
+        stop,
+        dismiss,
+        dispose() {
+          if (url) URL.revokeObjectURL(url);
+        },
+        get blocked() {
+          return panel.open;
+        },
+        get active() {
+          return writing && tape.ticks.length > 0;
+        },
+        wiped() {
+          if (writing && tape.ticks.length) wipe = true;
+        },
+        changed() {
+          config = null;
+        },
+        modeChanged() {
+          if (writing) tape.radio.cut();
+          config = null;
+          labels();
+          if (writing && (mode() === "done" || mode() === "crash")) queueMicrotask(stop);
+        }
+      };
+    }
+    function createMenuGlass(T2, renderer2, canvas) {
+      const camera = new T2.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const half = () => new T2.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false, type: T2.HalfFloatType });
+      const near = half(), far = half();
+      const U = {
+        shot: { value: null },
+        small: { value: near.texture },
+        blurred: { value: far.texture },
+        inside: { value: cockpit.texture },
+        shape: u.actionLens,
+        lightMeter: u.lightMeter,
+        glows: u.glows,
+        sensorCrop: u.sensorCrop,
+        ...!phoneLayout ? { wetSource: u.wetSource, wetSpectrum: u.wetSpectrum } : {},
+        film: u.film,
+        eyePos: u.eyePos,
+        localBeam: u.localBeam,
+        pixel: { value: new T2.Vector2() },
+        amount: { value: 1 }
+      };
+      const plane = new T2.PlaneGeometry(2, 2);
+      function pass(fragmentShader) {
+        const scene = new T2.Scene();
+        const material = new T2.ShaderMaterial({
+          depthWrite: false,
+          depthTest: false,
+          uniforms: U,
+          vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}",
+          fragmentShader: "varying vec2 v;uniform sampler2D shot,small,blurred;uniform vec2 pixel;uniform float amount;\n" + fragmentShader
+        });
+        const quad = new T2.Mesh(plane, material);
+        quad.frustumCulled = false;
+        scene.add(quad);
+        return scene;
+      }
+      const down = pass(`
+ vec3 light(vec2 o){
+   vec3 c=texture2D(shot,v+o*pixel).rgb;
+   float peak=max(c.r,max(c.g,c.b));
+   return c*c*(1.+8.*smoothstep(.72,1.,peak)*smoothstep(.85,1.,peak));
+ }
+ void main(){
+   gl_FragColor=vec4((light(vec2(-1,-1))+light(vec2(1,-1))+light(vec2(-1,1))+light(vec2(1,1)))*.25,1.);
+ }`);
+      const lens = pass(`
+ uniform vec2 sensorCrop;
+ void main(){
+   vec3 c=texture2D(small,v).rgb;
+   vec2 axis=vec2(1.,0.);
+   for(int j=0;j<45;j++){
+     float r=sqrt((float(j)+.5)/45.);
+     c+=texture2D(small,v+axis*r*amount*vec2(.0082,.01458)/sensorCrop).rgb;
+     axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
+   }
+   c=sqrt(c/46.);
+   gl_FragColor=vec4(c/(1.+max(c-.7,0.)*.78),1.);
+ }`);
+      const optics2 = `
+ uniform vec4 glows[6];
+ uniform sampler2D lightMeter;
+ uniform float shape;
+ uniform vec2 sensorCrop;
+ vec2 sensor(vec2 v){
+   vec2 d=v-.5,plane=d*sensorCrop,p=plane*vec2(1.777778,1.);
+   float theta=max(.0001,1.06*length(p)/1.01986);
+   float f=.998*(1.06/tan(1.06))*tan(theta)/theta;
+   return .5+d*mix(1.+.04*(dot(plane,plane)-.5),f,shape);
+ }`;
+      const screen = pass(optics2 + `
+ ${paneLightGLSL}
+ uniform sampler2D inside,film;
+ uniform mat4 localBeam;
+ uniform vec3 eyePos;
+ void main(){
+   vec3 b=texture2D(blurred,v).rgb;
+   vec2 p=sensor(v);
+   for(int i=0;i<6;i++){
+     if(glows[i].w<=0.)continue;
+     vec2 d=(p-glows[i].xy)*vec2(1.777778,1.)*sensorCrop;
+     float x=length(d)/(.019*max(.1,amount));
+     if(x<1.6){
+       vec3 l=texelFetch(lightMeter,ivec2(i,0),0).rgb;
+       float aperture=1.-smoothstep(.78,1.13,x);
+       vec3 power=l/(.35+max(l.r,max(l.g,l.b)));
+       b+=power*(.23*aperture+.09*exp(-48.*(x-.89)*(x-.89)))*(1.-b);
+     }
+   }
+   // Refocus on the *live* film on the physical pane. One solver supplies
+   // every impact, melting flake, bead and rising trail to both lenses.
+   vec3 base=texture2D(shot,v).rgb;
+   float interior=texture2D(inside,p).a;
+   vec3 graded=b*vec3(.98,1.,1.05)+vec3(.003,.007,.012);
+   float weight=.84-.44*interior;
+   vec3 color=mix(base,graded,smoothstep(.0,.86,amount)*weight);
+   if(interior<.995){
+     vec3 dir=normalize((localBeam*vec4(p*2.-1.,1.,1.)).xyz);
+     const float C=${cos(paneTilt)},S=${sin(paneTilt)};
+     float reach=(${paneZ}+S*(eyePos.y-.943)-C*(eyePos.z+1.077))/min(-.05,C*dir.z-S*dir.y);
+     vec3 wp=eyePos+dir*reach;
+     vec2 surface=vec2(wp.x,C*(wp.y-.943)+S*(wp.z+1.077));
+     vec2 local=(surface+vec2(.5,.041))/vec2(1.656,.621);
+     if(surface.x>-.474&&surface.x<1.135&&surface.y>-.018&&surface.y<.545){
+       vec4 bead=texture2D(film,local);
+       vec2 eps=1./vec2(2304.,864.);
+       vec2 n=vec2(texture2D(film,local+vec2(eps.x,0.)).r-texture2D(film,local-vec2(eps.x,0.)).r,
+                   texture2D(film,local+vec2(0.,eps.y)).r-texture2D(film,local-vec2(0.,eps.y)).r);
+       float coverage=clamp(bead.g+bead.b+.44*bead.a+1.3*length(n),0.,1.);
+       if(coverage>.001){
+         vec2 ray=clamp(v*.63+vec2(.185,.16)+n*vec2(.72,1.14)/sensorCrop,vec2(.002),vec2(.998));
+         vec3 bent=sqrt(texture2D(small,ray).rgb);
+         vec3 tint=mix(vec3(.64,.74,.87),b+.45,.62);
+         float edge=clamp(length(n)*2.1,0.,1.);
+         vec3 beadColor=mix(base,bent,.45)*(1.-.58*edge);
+         beadColor+=tint*(.13*bead.b+.075*bead.a+.59*max(-n.y,0.)+.09*edge);
+${phoneLayout ? `         for(int i=0;i<6;i++){
+           if(glows[i].w<=0.)continue;
+           vec2 d=(p-glows[i].xy)*vec2(1.77778,1.)*sensorCrop;
+           if(dot(d,d)>.7)continue;
+           vec3 l=texelFetch(lightMeter,ivec2(i,0),0).rgb;
+           vec3 src=l/(.19+max(l.r,max(l.g,l.b)));
+           vec2 k=n*2.7-d*1.35;
+           float hit=dot(k,k);
+           float arc=clamp(dot(normalize(n+vec2(0.,-.001)),normalize(d+vec2(.006,-.03))),0.,1.);
+           beadColor+=src*(1.55*exp(-hit/.028)+.53*edge*pow(arc,9.))/(1.+3.*dot(d,d));
+         }
+` : `         vec3 glint=wetLight(wp,dir,-n,vec3(0.),bead,0.,0.);
+         beadColor+=1.1*glint/(.57+glint);
+`}         color=mix(color,beadColor,coverage*(1.-interior)*amount);
+       }
+     }
+   }
+   gl_FragColor=vec4(color,1.);
+ }`);
+      return function menuGlass(seconds, focus = 1) {
+        if (!(focus > 0)) return;
+        const W = canvas.width, H = canvas.height;
+        if (!U.shot.value || W !== U.shot.value.image.width || H !== U.shot.value.image.height) {
+          U.shot.value?.dispose();
+          U.shot.value = new T2.FramebufferTexture(W, H);
+          U.shot.value.magFilter = U.shot.value.minFilter = T2.LinearFilter;
+          U.pixel.value.set(1 / W, 1 / H);
+          near.setSize(Math.ceil(W / 4), Math.ceil(H / 4));
+          far.setSize(Math.ceil(W / 4), Math.ceil(H / 4));
+        }
+        U.amount.value = Math.min(1, focus);
+        renderer2.copyFramebufferToTexture(U.shot.value);
+        try {
+          renderer2.setRenderTarget(near);
+          renderer2.render(down, camera);
+          renderer2.setRenderTarget(far);
+          renderer2.render(lens, camera);
+          renderer2.setRenderTarget(null);
+          renderer2.render(screen, camera);
+        } finally {
+          if (renderer2.getRenderTarget()) renderer2.setRenderTarget(null);
+        }
+      };
+    }
+    {
+      let resetFrames = function() {
+        frameStats = { previous: null, ms: 0, n: 0, count: 0, first: 0, last: 0, worst: Infinity, where: 0, slow: 0, width: 0 };
+        get("frameReport").hidden = true;
+      }, trackFrames = function(now) {
+        const f = frameStats, prior = f.previous;
+        f.previous = now;
+        if (prior === null || now <= prior) return;
+        const dt = now - prior;
+        if (dt > 50.5) f.slow++;
+        f.n++;
+        f.ms += dt;
+        if (f.ms < 1e3) return;
+        const hz = f.n * 1e3 / f.ms;
+        f.last = hz;
+        if (f.count < 3) f.first += hz;
+        if (hz < f.worst) {
+          f.worst = hz;
+          f.where = Math.round(Math.max(0, car.distance));
+          f.width = canvas.width;
+          f.height = canvas.height;
+        }
+        f.count++;
+        f.ms = f.n = 0;
+      }, showFrames = function() {
+        const f = frameStats, box = get("frameReport");
+        box.hidden = !f.count;
+        if (!f.count) return;
+        get("frameValues").textContent = tr("FPS \xB7 \u0441\u0442\u0430\u0440\u0442 {0}   /   \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0441\u0435\u043A\u0443\u043D\u0434\u0430 {1}", Math.round(f.first / Math.min(f.count, 3)), Math.round(f.last));
+        get("frameLow").textContent = tr("\u041C\u0438\u043D\u0438\u043C\u0443\u043C \u0437\u0430 \u0441\u0435\u043A\u0443\u043D\u0434\u0443 \xB7 {0} FPS \u043D\u0430 {1} \xB7 {2} \xB7 \u043A\u0430\u0434\u0440\u043E\u0432 \u0434\u043E\u043B\u044C\u0448\u0435 50 \u043C\u0441 \u2014 {3}", Math.round(f.worst), unitText(f.where, "\u043C"), f.width === 1216 ? f.height + "p" : f.width === 1280 ? "720p" : "Full HD", f.slow);
+      }, streamAround = function(s) {
+        if (!endless) return;
+        updRoad.ensure(s);
+        updForest.ensure(s);
+        ensureFixtures(s);
+        poleImpacts.ensure(s);
+        roadside.ensure(s);
