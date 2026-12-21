@@ -1,0 +1,1000 @@
+     * @return {Object3D|undefined} The found 3D object. Returns `undefined` if no 3D object has been found.
+     */
+    getObjectById(id) {
+      return this.getObjectByProperty("id", id);
+    }
+    /**
+     * Searches through the 3D object and its children, starting with the 3D object
+     * itself, and returns the first with a matching name.
+     *
+     * @param {string} name - The name.
+     * @return {Object3D|undefined} The found 3D object. Returns `undefined` if no 3D object has been found.
+     */
+    getObjectByName(name) {
+      return this.getObjectByProperty("name", name);
+    }
+    /**
+     * Searches through the 3D object and its children, starting with the 3D object
+     * itself, and returns the first with a matching property value.
+     *
+     * @param {string} name - The name of the property.
+     * @param {any} value - The value.
+     * @return {Object3D|undefined} The found 3D object. Returns `undefined` if no 3D object has been found.
+     */
+    getObjectByProperty(name, value) {
+      if (this[name] === value) return this;
+      for (let i = 0, l = this.children.length; i < l; i++) {
+        const child = this.children[i];
+        const object = child.getObjectByProperty(name, value);
+        if (object !== void 0) {
+          return object;
+        }
+      }
+      return void 0;
+    }
+    /**
+     * Searches through the 3D object and its children, starting with the 3D object
+     * itself, and returns all 3D objects with a matching property value.
+     *
+     * @param {string} name - The name of the property.
+     * @param {any} value - The value.
+     * @param {Array<Object3D>} result - The method stores the result in this array.
+     * @return {Array<Object3D>} The found 3D objects.
+     */
+    getObjectsByProperty(name, value, result = []) {
+      if (this[name] === value) result.push(this);
+      const children = this.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        children[i].getObjectsByProperty(name, value, result);
+      }
+      return result;
+    }
+    /**
+     * Returns a vector representing the position of the 3D object in world space.
+     *
+     * @param {Vector3} target - The target vector the result is stored to.
+     * @return {Vector3} The 3D object's position in world space.
+     */
+    getWorldPosition(target) {
+      this.updateWorldMatrix(true, false);
+      return target.setFromMatrixPosition(this.matrixWorld);
+    }
+    /**
+     * Returns a Quaternion representing the position of the 3D object in world space.
+     *
+     * @param {Quaternion} target - The target Quaternion the result is stored to.
+     * @return {Quaternion} The 3D object's rotation in world space.
+     */
+    getWorldQuaternion(target) {
+      this.updateWorldMatrix(true, false);
+      this.matrixWorld.decompose(_position$4, target, _scale$3);
+      return target;
+    }
+    /**
+     * Returns a vector representing the scale of the 3D object in world space.
+     *
+     * @param {Vector3} target - The target vector the result is stored to.
+     * @return {Vector3} The 3D object's scale in world space.
+     */
+    getWorldScale(target) {
+      this.updateWorldMatrix(true, false);
+      this.matrixWorld.decompose(_position$4, _quaternion$3, target);
+      return target;
+    }
+    /**
+     * Returns a vector representing the ("look") direction of the 3D object in world space.
+     *
+     * @param {Vector3} target - The target vector the result is stored to.
+     * @return {Vector3} The 3D object's direction in world space.
+     */
+    getWorldDirection(target) {
+      this.updateWorldMatrix(true, false);
+      const e = this.matrixWorld.elements;
+      return target.set(e[8], e[9], e[10]).normalize();
+    }
+    /**
+     * Abstract method to get intersections between a casted ray and this
+     * 3D object. Renderable 3D objects such as {@link Mesh}, {@link Line} or {@link Points}
+     * implement this method in order to use raycasting.
+     *
+     * @abstract
+     * @param {Raycaster} raycaster - The raycaster.
+     * @param {Array<Object>} intersects - An array holding the result of the method.
+     */
+    raycast() {
+    }
+    /**
+     * Returns `true` if this 3D object intersects the given frustum. Renderable 3D objects
+     * such as {@link Mesh}, {@link Line} or {@link Points} override this method in order
+     * to use frustum culling. The default implementation always returns `true`.
+     *
+     * @param {Frustum|FrustumArray} frustum - The frustum to test.
+     * @return {boolean} Whether this 3D object intersects the given frustum or not.
+     */
+    intersectsFrustum() {
+      return true;
+    }
+    /**
+     * Executes the callback on this 3D object and all descendants.
+     *
+     * Note: Modifying the scene graph inside the callback is discouraged.
+     *
+     * @param {Function} callback - A callback function that allows to process the current 3D object.
+     */
+    traverse(callback) {
+      callback(this);
+      const children = this.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        children[i].traverse(callback);
+      }
+    }
+    /**
+     * Like {@link Object3D#traverse}, but the callback will only be executed for visible 3D objects.
+     * Descendants of invisible 3D objects are not traversed.
+     *
+     * Note: Modifying the scene graph inside the callback is discouraged.
+     *
+     * @param {Function} callback - A callback function that allows to process the current 3D object.
+     */
+    traverseVisible(callback) {
+      if (this.visible === false) return;
+      callback(this);
+      const children = this.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        children[i].traverseVisible(callback);
+      }
+    }
+    /**
+     * Like {@link Object3D#traverse}, but the callback will only be executed for all ancestors.
+     *
+     * Note: Modifying the scene graph inside the callback is discouraged.
+     *
+     * @param {Function} callback - A callback function that allows to process the current 3D object.
+     */
+    traverseAncestors(callback) {
+      const parent = this.parent;
+      if (parent !== null) {
+        callback(parent);
+        parent.traverseAncestors(callback);
+      }
+    }
+    /**
+     * Updates the transformation matrix in local space by computing it from the current
+     * position, rotation and scale values.
+     */
+    updateMatrix() {
+      this.matrix.compose(this.position, this.quaternion, this.scale);
+      const pivot = this.pivot;
+      if (pivot !== null) {
+        const px2 = pivot.x, py2 = pivot.y, pz2 = pivot.z;
+        const te = this.matrix.elements;
+        te[12] += px2 - te[0] * px2 - te[4] * py2 - te[8] * pz2;
+        te[13] += py2 - te[1] * px2 - te[5] * py2 - te[9] * pz2;
+        te[14] += pz2 - te[2] * px2 - te[6] * py2 - te[10] * pz2;
+      }
+      this.matrixWorldNeedsUpdate = true;
+    }
+    /**
+     * Updates the transformation matrix in world space of this 3D objects and its descendants.
+     *
+     * To ensure correct results, this method also recomputes the 3D object's transformation matrix in
+     * local space. The computation of the local and world matrix can be controlled with the
+     * {@link Object3D#matrixAutoUpdate} and {@link Object3D#matrixWorldAutoUpdate} flags which are both
+     * `true` by default.  Set these flags to `false` if you need more control over the update matrix process.
+     *
+     * @param {boolean} [force=false] - When set to `true`, a recomputation of world matrices is forced even
+     * when {@link Object3D#matrixWorldNeedsUpdate} is `false`.
+     */
+    updateMatrixWorld(force) {
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.matrixWorldNeedsUpdate || force) {
+        if (this.matrixWorldAutoUpdate === true) {
+          if (this.parent === null) {
+            this.matrixWorld.copy(this.matrix);
+          } else {
+            this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+          }
+        }
+        this.matrixWorldNeedsUpdate = false;
+        force = true;
+      }
+      const children = this.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        const child = children[i];
+        child.updateMatrixWorld(force);
+      }
+    }
+    /**
+     * An alternative version of {@link Object3D#updateMatrixWorld} with more control over the
+     * update of ancestor and descendant nodes.
+     *
+     * @param {boolean} [updateParents=false] Whether ancestor nodes should be updated or not.
+     * @param {boolean} [updateChildren=false] Whether descendant nodes should be updated or not.
+     * @param {boolean} [force=false] - When set to `true`, a recomputation of world matrices is forced even
+     * when {@link Object3D#matrixWorldNeedsUpdate} is `false`.
+     */
+    updateWorldMatrix(updateParents, updateChildren, force = false) {
+      const parent = this.parent;
+      if (updateParents === true && parent !== null) {
+        parent.updateWorldMatrix(true, false);
+      }
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.matrixWorldNeedsUpdate || force) {
+        if (this.matrixWorldAutoUpdate === true) {
+          if (this.parent === null) {
+            this.matrixWorld.copy(this.matrix);
+          } else {
+            this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+          }
+        }
+        this.matrixWorldNeedsUpdate = false;
+        force = true;
+      }
+      if (updateChildren === true) {
+        const children = this.children;
+        for (let i = 0, l = children.length; i < l; i++) {
+          const child = children[i];
+          child.updateWorldMatrix(false, true, force);
+        }
+      }
+    }
+    /**
+     * Serializes the 3D object into JSON.
+     *
+     * @param {?(Object|string)} meta - An optional value holding meta information about the serialization.
+     * @return {Object} A JSON object representing the serialized 3D object.
+     * @see {@link ObjectLoader#parse}
+     */
+    toJSON(meta) {
+      const isRootObject = meta === void 0 || typeof meta === "string";
+      const output = {};
+      if (isRootObject) {
+        meta = {
+          geometries: {},
+          materials: {},
+          textures: {},
+          images: {},
+          shapes: {},
+          skeletons: {},
+          animations: {},
+          nodes: {}
+        };
+        output.metadata = {
+          version: 4.7,
+          type: "Object",
+          generator: "Object3D.toJSON"
+        };
+      }
+      const object = {};
+      object.uuid = this.uuid;
+      object.type = this.type;
+      object.name = this.name;
+      object.castShadow = this.castShadow;
+      object.receiveShadow = this.receiveShadow;
+      object.visible = this.visible;
+      object.frustumCulled = this.frustumCulled;
+      object.renderOrder = this.renderOrder;
+      object.static = this.static;
+      object.matrixAutoUpdate = this.matrixAutoUpdate;
+      if (Object.keys(this.userData).length > 0) object.userData = this.userData;
+      object.layers = this.layers.mask;
+      object.matrix = this.matrix.toArray();
+      object.up = this.up.toArray();
+      if (this.pivot !== null) object.pivot = this.pivot.toArray();
+      if (this.morphTargetDictionary !== void 0) object.morphTargetDictionary = Object.assign({}, this.morphTargetDictionary);
+      if (this.morphTargetInfluences !== void 0) object.morphTargetInfluences = this.morphTargetInfluences.slice();
+      if (this.isInstancedMesh) {
+        object.type = "InstancedMesh";
+        object.count = this.count;
+        object.instanceMatrix = this.instanceMatrix.toJSON();
+        if (this.instanceColor !== null) object.instanceColor = this.instanceColor.toJSON();
+      }
+      if (this.isBatchedMesh) {
+        object.type = "BatchedMesh";
+        object.perObjectFrustumCulled = this.perObjectFrustumCulled;
+        object.sortObjects = this.sortObjects;
+        object.drawRanges = this._drawRanges;
+        object.reservedRanges = this._reservedRanges;
+        object.geometryInfo = this._geometryInfo.map((info) => ({
+          ...info,
+          boundingBox: info.boundingBox ? info.boundingBox.toJSON() : void 0,
+          boundingSphere: info.boundingSphere ? info.boundingSphere.toJSON() : void 0
+        }));
+        object.instanceInfo = this._instanceInfo.map((info) => ({ ...info }));
+        object.availableInstanceIds = this._availableInstanceIds.slice();
+        object.availableGeometryIds = this._availableGeometryIds.slice();
+        object.nextIndexStart = this._nextIndexStart;
+        object.nextVertexStart = this._nextVertexStart;
+        object.geometryCount = this._geometryCount;
+        object.maxInstanceCount = this._maxInstanceCount;
+        object.maxVertexCount = this._maxVertexCount;
+        object.maxIndexCount = this._maxIndexCount;
+        object.geometryInitialized = this._geometryInitialized;
+        object.matricesTexture = this._matricesTexture.toJSON(meta);
+        object.indirectTexture = this._indirectTexture.toJSON(meta);
+        if (this._colorsTexture !== null) {
+          object.colorsTexture = this._colorsTexture.toJSON(meta);
+        }
+        if (this.boundingSphere !== null) {
+          object.boundingSphere = this.boundingSphere.toJSON();
+        }
+        if (this.boundingBox !== null) {
+          object.boundingBox = this.boundingBox.toJSON();
+        }
+      }
+      function serialize(library, element) {
+        if (library[element.uuid] === void 0) {
+          library[element.uuid] = element.toJSON(meta);
+        }
+        return element.uuid;
+      }
+      if (this.isScene) {
+        if (this.background) {
+          if (this.background.isColor) {
+            object.background = this.background.toJSON();
+          } else if (this.background.isTexture) {
+            object.background = this.background.toJSON(meta).uuid;
+          }
+        }
+        if (this.environment && this.environment.isTexture && this.environment.isRenderTargetTexture !== true) {
+          object.environment = this.environment.toJSON(meta).uuid;
+        }
+      } else if (this.isMesh || this.isLine || this.isPoints) {
+        object.geometry = serialize(meta.geometries, this.geometry);
+        const parameters = this.geometry.parameters;
+        if (parameters !== void 0 && parameters.shapes !== void 0) {
+          const shapes = parameters.shapes;
+          if (Array.isArray(shapes)) {
+            for (let i = 0, l = shapes.length; i < l; i++) {
+              const shape = shapes[i];
+              serialize(meta.shapes, shape);
+            }
+          } else {
+            serialize(meta.shapes, shapes);
+          }
+        }
+      }
+      if (this.isSkinnedMesh) {
+        object.bindMode = this.bindMode;
+        object.bindMatrix = this.bindMatrix.toArray();
+        if (this.skeleton !== void 0) {
+          serialize(meta.skeletons, this.skeleton);
+          object.skeleton = this.skeleton.uuid;
+        }
+      }
+      if (this.material !== void 0) {
+        if (Array.isArray(this.material)) {
+          const uuids = [];
+          for (let i = 0, l = this.material.length; i < l; i++) {
+            uuids.push(serialize(meta.materials, this.material[i]));
+          }
+          object.material = uuids;
+        } else {
+          object.material = serialize(meta.materials, this.material);
+        }
+      }
+      if (this.children.length > 0) {
+        object.children = [];
+        for (let i = 0; i < this.children.length; i++) {
+          object.children.push(this.children[i].toJSON(meta).object);
+        }
+      }
+      if (this.animations.length > 0) {
+        object.animations = [];
+        for (let i = 0; i < this.animations.length; i++) {
+          const animation = this.animations[i];
+          object.animations.push(serialize(meta.animations, animation));
+        }
+      }
+      if (isRootObject) {
+        const geometries = extractFromCache(meta.geometries);
+        const materials = extractFromCache(meta.materials);
+        const textures = extractFromCache(meta.textures);
+        const images = extractFromCache(meta.images);
+        const shapes = extractFromCache(meta.shapes);
+        const skeletons = extractFromCache(meta.skeletons);
+        const animations = extractFromCache(meta.animations);
+        const nodes = extractFromCache(meta.nodes);
+        if (geometries.length > 0) output.geometries = geometries;
+        if (materials.length > 0) output.materials = materials;
+        if (textures.length > 0) output.textures = textures;
+        if (images.length > 0) output.images = images;
+        if (shapes.length > 0) output.shapes = shapes;
+        if (skeletons.length > 0) output.skeletons = skeletons;
+        if (animations.length > 0) output.animations = animations;
+        if (nodes.length > 0) output.nodes = nodes;
+      }
+      output.object = object;
+      return output;
+      function extractFromCache(cache) {
+        const values = [];
+        for (const key in cache) {
+          const data = cache[key];
+          delete data.metadata;
+          values.push(data);
+        }
+        return values;
+      }
+    }
+    /**
+     * Returns a new 3D object with copied values from this instance.
+     *
+     * @param {boolean} [recursive=true] - When set to `true`, descendants of the 3D object are also cloned.
+     * @return {Object3D} A clone of this instance.
+     */
+    clone(recursive) {
+      return new this.constructor().copy(this, recursive);
+    }
+    /**
+     * Copies the values of the given 3D object to this instance.
+     *
+     * @param {Object3D} source - The 3D object to copy.
+     * @param {boolean} [recursive=true] - When set to `true`, descendants of the 3D object are cloned.
+     * @return {Object3D} A reference to this instance.
+     */
+    copy(source, recursive = true) {
+      this.name = source.name;
+      this.up.copy(source.up);
+      this.position.copy(source.position);
+      this.rotation.order = source.rotation.order;
+      this.quaternion.copy(source.quaternion);
+      this.scale.copy(source.scale);
+      this.pivot = source.pivot !== null ? source.pivot.clone() : null;
+      this.matrix.copy(source.matrix);
+      this.matrixWorld.copy(source.matrixWorld);
+      this.matrixAutoUpdate = source.matrixAutoUpdate;
+      this.matrixWorldAutoUpdate = source.matrixWorldAutoUpdate;
+      this.matrixWorldNeedsUpdate = source.matrixWorldNeedsUpdate;
+      this.layers.mask = source.layers.mask;
+      this.visible = source.visible;
+      this.castShadow = source.castShadow;
+      this.receiveShadow = source.receiveShadow;
+      this.frustumCulled = source.frustumCulled;
+      this.renderOrder = source.renderOrder;
+      this.static = source.static;
+      this.animations = source.animations.slice();
+      this.userData = JSON.parse(JSON.stringify(source.userData));
+      if (recursive === true) {
+        for (let i = 0; i < source.children.length; i++) {
+          const child = source.children[i];
+          this.add(child.clone());
+        }
+      }
+      return this;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     *
+     * Geometries, materials and textures are potentially shared with other
+     * 3D objects and must be disposed of separately.
+     *
+     * @fires Object3D#dispose
+     */
+    dispose() {
+      this.dispatchEvent({ type: "dispose" });
+    }
+  };
+  Object3D.DEFAULT_UP = /* @__PURE__ */ new Vector3(0, 1, 0);
+  Object3D.DEFAULT_MATRIX_AUTO_UPDATE = true;
+  Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE = true;
+  var Group = class extends Object3D {
+    constructor() {
+      super();
+      this.isGroup = true;
+      this.type = "Group";
+    }
+  };
+  var _moveEvent = { type: "move" };
+  var WebXRController = class {
+    /**
+     * Constructs a new XR controller.
+     */
+    constructor() {
+      this._targetRay = null;
+      this._grip = null;
+      this._hand = null;
+    }
+    /**
+     * Returns a group representing the hand space of the XR controller.
+     *
+     * @return {Group} A group representing the hand space of the XR controller.
+     */
+    getHandSpace() {
+      if (this._hand === null) {
+        this._hand = new Group();
+        this._hand.matrixAutoUpdate = false;
+        this._hand.visible = false;
+        this._hand.joints = {};
+        this._hand.inputState = { pinching: false };
+      }
+      return this._hand;
+    }
+    /**
+     * Returns a group representing the target ray space of the XR controller.
+     *
+     * @return {Group} A group representing the target ray space of the XR controller.
+     */
+    getTargetRaySpace() {
+      if (this._targetRay === null) {
+        this._targetRay = new Group();
+        this._targetRay.matrixAutoUpdate = false;
+        this._targetRay.visible = false;
+        this._targetRay.hasLinearVelocity = false;
+        this._targetRay.linearVelocity = new Vector3();
+        this._targetRay.hasAngularVelocity = false;
+        this._targetRay.angularVelocity = new Vector3();
+      }
+      return this._targetRay;
+    }
+    /**
+     * Returns a group representing the grip space of the XR controller.
+     *
+     * @return {Group} A group representing the grip space of the XR controller.
+     */
+    getGripSpace() {
+      if (this._grip === null) {
+        this._grip = new Group();
+        this._grip.matrixAutoUpdate = false;
+        this._grip.visible = false;
+        this._grip.hasLinearVelocity = false;
+        this._grip.linearVelocity = new Vector3();
+        this._grip.hasAngularVelocity = false;
+        this._grip.angularVelocity = new Vector3();
+        this._grip.eventsEnabled = false;
+      }
+      return this._grip;
+    }
+    /**
+     * Dispatches the given event to the groups representing
+     * the different coordinate spaces of the XR controller.
+     *
+     * @param {Object} event - The event to dispatch.
+     * @return {WebXRController} A reference to this instance.
+     */
+    dispatchEvent(event) {
+      if (this._targetRay !== null) {
+        this._targetRay.dispatchEvent(event);
+      }
+      if (this._grip !== null) {
+        this._grip.dispatchEvent(event);
+      }
+      if (this._hand !== null) {
+        this._hand.dispatchEvent(event);
+      }
+      return this;
+    }
+    /**
+     * Connects the controller with the given XR input source.
+     *
+     * @param {XRInputSource} inputSource - The input source.
+     * @return {WebXRController} A reference to this instance.
+     */
+    connect(inputSource) {
+      if (inputSource && inputSource.hand) {
+        const hand = this._hand;
+        if (hand) {
+          for (const inputjoint of inputSource.hand.values()) {
+            this._getHandJoint(hand, inputjoint);
+          }
+        }
+      }
+      this.dispatchEvent({ type: "connected", data: inputSource });
+      return this;
+    }
+    /**
+     * Disconnects the controller from the given XR input source.
+     *
+     * @param {XRInputSource} inputSource - The input source.
+     * @return {WebXRController} A reference to this instance.
+     */
+    disconnect(inputSource) {
+      this.dispatchEvent({ type: "disconnected", data: inputSource });
+      if (this._targetRay !== null) {
+        this._targetRay.visible = false;
+      }
+      if (this._grip !== null) {
+        this._grip.visible = false;
+      }
+      if (this._hand !== null) {
+        this._hand.visible = false;
+      }
+      return this;
+    }
+    /**
+     * Updates the controller with the given input source, XR frame and reference space.
+     * This updates the transformations of the groups that represent the different
+     * coordinate systems of the controller.
+     *
+     * @param {XRInputSource} inputSource - The input source.
+     * @param {XRFrame} frame - The XR frame.
+     * @param {XRReferenceSpace} referenceSpace - The reference space.
+     * @return {WebXRController} A reference to this instance.
+     */
+    update(inputSource, frame, referenceSpace) {
+      let inputPose = null;
+      let gripPose = null;
+      let handPose = null;
+      const targetRay = this._targetRay;
+      const grip = this._grip;
+      const hand = this._hand;
+      if (inputSource && frame.session.visibilityState !== "visible-blurred") {
+        if (hand && inputSource.hand) {
+          handPose = true;
+          for (const inputjoint of inputSource.hand.values()) {
+            const jointPose = frame.getJointPose(inputjoint, referenceSpace);
+            const joint = this._getHandJoint(hand, inputjoint);
+            if (jointPose !== null) {
+              joint.matrix.fromArray(jointPose.transform.matrix);
+              joint.matrix.decompose(joint.position, joint.quaternion, joint.scale);
+              joint.matrixWorldNeedsUpdate = true;
+              joint.jointRadius = jointPose.radius;
+            }
+            joint.visible = jointPose !== null;
+          }
+          const indexTip = hand.joints["index-finger-tip"];
+          const thumbTip = hand.joints["thumb-tip"];
+          const distance = indexTip.position.distanceTo(thumbTip.position);
+          const distanceToPinch = 0.02;
+          const threshold = 5e-3;
+          if (hand.inputState.pinching && distance > distanceToPinch + threshold) {
+            hand.inputState.pinching = false;
+            this.dispatchEvent({
+              type: "pinchend",
+              handedness: inputSource.handedness,
+              target: this
+            });
+          } else if (!hand.inputState.pinching && distance <= distanceToPinch - threshold) {
+            hand.inputState.pinching = true;
+            this.dispatchEvent({
+              type: "pinchstart",
+              handedness: inputSource.handedness,
+              target: this
+            });
+          }
+        } else {
+          if (grip !== null && inputSource.gripSpace) {
+            gripPose = frame.getPose(inputSource.gripSpace, referenceSpace);
+            if (gripPose !== null) {
+              grip.matrix.fromArray(gripPose.transform.matrix);
+              grip.matrix.decompose(grip.position, grip.quaternion, grip.scale);
+              grip.matrixWorldNeedsUpdate = true;
+              if (gripPose.linearVelocity) {
+                grip.hasLinearVelocity = true;
+                grip.linearVelocity.copy(gripPose.linearVelocity);
+              } else {
+                grip.hasLinearVelocity = false;
+              }
+              if (gripPose.angularVelocity) {
+                grip.hasAngularVelocity = true;
+                grip.angularVelocity.copy(gripPose.angularVelocity);
+              } else {
+                grip.hasAngularVelocity = false;
+              }
+              if (grip.eventsEnabled) {
+                grip.dispatchEvent({
+                  type: "gripUpdated",
+                  data: inputSource,
+                  target: this
+                });
+              }
+            }
+          }
+        }
+        if (targetRay !== null) {
+          inputPose = frame.getPose(inputSource.targetRaySpace, referenceSpace);
+          if (inputPose === null && gripPose !== null) {
+            inputPose = gripPose;
+          }
+          if (inputPose !== null) {
+            targetRay.matrix.fromArray(inputPose.transform.matrix);
+            targetRay.matrix.decompose(targetRay.position, targetRay.quaternion, targetRay.scale);
+            targetRay.matrixWorldNeedsUpdate = true;
+            if (inputPose.linearVelocity) {
+              targetRay.hasLinearVelocity = true;
+              targetRay.linearVelocity.copy(inputPose.linearVelocity);
+            } else {
+              targetRay.hasLinearVelocity = false;
+            }
+            if (inputPose.angularVelocity) {
+              targetRay.hasAngularVelocity = true;
+              targetRay.angularVelocity.copy(inputPose.angularVelocity);
+            } else {
+              targetRay.hasAngularVelocity = false;
+            }
+            this.dispatchEvent(_moveEvent);
+          }
+        }
+      }
+      if (targetRay !== null) {
+        targetRay.visible = inputPose !== null;
+      }
+      if (grip !== null) {
+        grip.visible = gripPose !== null;
+      }
+      if (hand !== null) {
+        hand.visible = handPose !== null;
+      }
+      return this;
+    }
+    /**
+     * Returns a group representing the hand joint for the given input joint.
+     *
+     * @private
+     * @param {Group} hand - The group representing the hand space.
+     * @param {XRJointSpace} inputjoint - The hand joint data.
+     * @return {Group} A group representing the hand joint for the given input joint.
+     */
+    _getHandJoint(hand, inputjoint) {
+      if (hand.joints[inputjoint.jointName] === void 0) {
+        const joint = new Group();
+        joint.matrixAutoUpdate = false;
+        joint.visible = false;
+        hand.joints[inputjoint.jointName] = joint;
+        hand.add(joint);
+      }
+      return hand.joints[inputjoint.jointName];
+    }
+  };
+  var _colorKeywords = {
+    "aliceblue": 15792383,
+    "antiquewhite": 16444375,
+    "aqua": 65535,
+    "aquamarine": 8388564,
+    "azure": 15794175,
+    "beige": 16119260,
+    "bisque": 16770244,
+    "black": 0,
+    "blanchedalmond": 16772045,
+    "blue": 255,
+    "blueviolet": 9055202,
+    "brown": 10824234,
+    "burlywood": 14596231,
+    "cadetblue": 6266528,
+    "chartreuse": 8388352,
+    "chocolate": 13789470,
+    "coral": 16744272,
+    "cornflowerblue": 6591981,
+    "cornsilk": 16775388,
+    "crimson": 14423100,
+    "cyan": 65535,
+    "darkblue": 139,
+    "darkcyan": 35723,
+    "darkgoldenrod": 12092939,
+    "darkgray": 11119017,
+    "darkgreen": 25600,
+    "darkgrey": 11119017,
+    "darkkhaki": 12433259,
+    "darkmagenta": 9109643,
+    "darkolivegreen": 5597999,
+    "darkorange": 16747520,
+    "darkorchid": 10040012,
+    "darkred": 9109504,
+    "darksalmon": 15308410,
+    "darkseagreen": 9419919,
+    "darkslateblue": 4734347,
+    "darkslategray": 3100495,
+    "darkslategrey": 3100495,
+    "darkturquoise": 52945,
+    "darkviolet": 9699539,
+    "deeppink": 16716947,
+    "deepskyblue": 49151,
+    "dimgray": 6908265,
+    "dimgrey": 6908265,
+    "dodgerblue": 2003199,
+    "firebrick": 11674146,
+    "floralwhite": 16775920,
+    "forestgreen": 2263842,
+    "fuchsia": 16711935,
+    "gainsboro": 14474460,
+    "ghostwhite": 16316671,
+    "gold": 16766720,
+    "goldenrod": 14329120,
+    "gray": 8421504,
+    "green": 32768,
+    "greenyellow": 11403055,
+    "grey": 8421504,
+    "honeydew": 15794160,
+    "hotpink": 16738740,
+    "indianred": 13458524,
+    "indigo": 4915330,
+    "ivory": 16777200,
+    "khaki": 15787660,
+    "lavender": 15132410,
+    "lavenderblush": 16773365,
+    "lawngreen": 8190976,
+    "lemonchiffon": 16775885,
+    "lightblue": 11393254,
+    "lightcoral": 15761536,
+    "lightcyan": 14745599,
+    "lightgoldenrodyellow": 16448210,
+    "lightgray": 13882323,
+    "lightgreen": 9498256,
+    "lightgrey": 13882323,
+    "lightpink": 16758465,
+    "lightsalmon": 16752762,
+    "lightseagreen": 2142890,
+    "lightskyblue": 8900346,
+    "lightslategray": 7833753,
+    "lightslategrey": 7833753,
+    "lightsteelblue": 11584734,
+    "lightyellow": 16777184,
+    "lime": 65280,
+    "limegreen": 3329330,
+    "linen": 16445670,
+    "magenta": 16711935,
+    "maroon": 8388608,
+    "mediumaquamarine": 6737322,
+    "mediumblue": 205,
+    "mediumorchid": 12211667,
+    "mediumpurple": 9662683,
+    "mediumseagreen": 3978097,
+    "mediumslateblue": 8087790,
+    "mediumspringgreen": 64154,
+    "mediumturquoise": 4772300,
+    "mediumvioletred": 13047173,
+    "midnightblue": 1644912,
+    "mintcream": 16121850,
+    "mistyrose": 16770273,
+    "moccasin": 16770229,
+    "navajowhite": 16768685,
+    "navy": 128,
+    "oldlace": 16643558,
+    "olive": 8421376,
+    "olivedrab": 7048739,
+    "orange": 16753920,
+    "orangered": 16729344,
+    "orchid": 14315734,
+    "palegoldenrod": 15657130,
+    "palegreen": 10025880,
+    "paleturquoise": 11529966,
+    "palevioletred": 14381203,
+    "papayawhip": 16773077,
+    "peachpuff": 16767673,
+    "peru": 13468991,
+    "pink": 16761035,
+    "plum": 14524637,
+    "powderblue": 11591910,
+    "purple": 8388736,
+    "rebeccapurple": 6697881,
+    "red": 16711680,
+    "rosybrown": 12357519,
+    "royalblue": 4286945,
+    "saddlebrown": 9127187,
+    "salmon": 16416882,
+    "sandybrown": 16032864,
+    "seagreen": 3050327,
+    "seashell": 16774638,
+    "sienna": 10506797,
+    "silver": 12632256,
+    "skyblue": 8900331,
+    "slateblue": 6970061,
+    "slategray": 7372944,
+    "slategrey": 7372944,
+    "snow": 16775930,
+    "springgreen": 65407,
+    "steelblue": 4620980,
+    "tan": 13808780,
+    "teal": 32896,
+    "thistle": 14204888,
+    "tomato": 16737095,
+    "turquoise": 4251856,
+    "violet": 15631086,
+    "wheat": 16113331,
+    "white": 16777215,
+    "whitesmoke": 16119285,
+    "yellow": 16776960,
+    "yellowgreen": 10145074
+  };
+  var _hslA = { h: 0, s: 0, l: 0 };
+  var _hslB = { h: 0, s: 0, l: 0 };
+  function hue2rgb(p, q, t) {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * 6 * (2 / 3 - t);
+    return p;
+  }
+  var Color = class {
+    /**
+     * Constructs a new color.
+     *
+     * Note that standard method of specifying color in three.js is with a hexadecimal triplet,
+     * and that method is used throughout the rest of the documentation.
+     *
+     * @param {(number|string|Color)} [r] - The red component of the color. If `g` and `b` are
+     * not provided, it can be hexadecimal triplet, a CSS-style string or another `Color` instance.
+     * @param {number} [g] - The green component.
+     * @param {number} [b] - The blue component.
+     */
+    constructor(r, g, b) {
+      this.isColor = true;
+      this.r = 1;
+      this.g = 1;
+      this.b = 1;
+      return this.set(r, g, b);
+    }
+    /**
+     * Sets the colors's components from the given values.
+     *
+     * @param {(number|string|Color)} [r] - The red component of the color. If `g` and `b` are
+     * not provided, it can be hexadecimal triplet, a CSS-style string or another `Color` instance.
+     * @param {number} [g] - The green component.
+     * @param {number} [b] - The blue component.
+     * @return {Color} A reference to this color.
+     */
+    set(r, g, b) {
+      if (g === void 0 && b === void 0) {
+        const value = r;
+        if (value && value.isColor) {
+          this.copy(value);
+        } else if (typeof value === "number") {
+          this.setHex(value);
+        } else if (typeof value === "string") {
+          this.setStyle(value);
+        }
+      } else {
+        this.setRGB(r, g, b);
+      }
+      return this;
+    }
+    /**
+     * Sets the colors's components to the given scalar value.
+     *
+     * @param {number} scalar - The scalar value.
+     * @return {Color} A reference to this color.
+     */
+    setScalar(scalar) {
+      this.r = scalar;
+      this.g = scalar;
+      this.b = scalar;
+      return this;
+    }
+    /**
+     * Sets this color from a hexadecimal value.
+     *
+     * @param {number} hex - The hexadecimal value.
+     * @param {string} [colorSpace=SRGBColorSpace] - The color space.
+     * @return {Color} A reference to this color.
+     */
+    setHex(hex, colorSpace = SRGBColorSpace) {
+      hex = Math.floor(hex);
+      this.r = (hex >> 16 & 255) / 255;
+      this.g = (hex >> 8 & 255) / 255;
+      this.b = (hex & 255) / 255;
+      ColorManagement.colorSpaceToWorking(this, colorSpace);
+      return this;
+    }
+    /**
+     * Sets this color from RGB values.
+     *
+     * @param {number} r - Red channel value between `0.0` and `1.0`.
+     * @param {number} g - Green channel value between `0.0` and `1.0`.
+     * @param {number} b - Blue channel value between `0.0` and `1.0`.
+     * @param {string} [colorSpace=ColorManagement.workingColorSpace] - The color space.
+     * @return {Color} A reference to this color.
+     */
+    setRGB(r, g, b, colorSpace = ColorManagement.workingColorSpace) {
+      this.r = r;
+      this.g = g;
+      this.b = b;
+      ColorManagement.colorSpaceToWorking(this, colorSpace);
+      return this;
+    }
+    /**
+     * Sets this color from RGB values.
+     *
+     * @param {number} h - Hue value between `0.0` and `1.0`.
+     * @param {number} s - Saturation value between `0.0` and `1.0`.
+     * @param {number} l - Lightness value between `0.0` and `1.0`.
+     * @param {string} [colorSpace=ColorManagement.workingColorSpace] - The color space.
+     * @return {Color} A reference to this color.
+     */
+    setHSL(h, s, l, colorSpace = ColorManagement.workingColorSpace) {
+      h = euclideanModulo(h, 1);
+      s = clamp(s, 0, 1);
+      l = clamp(l, 0, 1);
+      if (s === 0) {
+        this.r = this.g = this.b = l;
+      } else {
