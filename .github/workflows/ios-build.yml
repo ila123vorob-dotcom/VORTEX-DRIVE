@@ -36,6 +36,19 @@ jobs:
           printf '%s' "$CERTIFICATE" | base64 --decode > "$CERT_PATH"
           printf '%s' "$PROFILE" | base64 --decode > "$PROFILE_PATH"
 
+          # Validate the PKCS#12 container and password before importing it.
+          P12_LOG="$RUNNER_TEMP/p12-validation.log"
+          if ! openssl pkcs12 -legacy -in "$CERT_PATH" -passin env:CERT_PASSWORD -info -noout >/dev/null 2>"$P12_LOG"; then
+            echo "P12 validation failed: the file or its password is not accepted."
+            if grep -Eqi 'mac verify error|invalid password|bad decrypt' "$P12_LOG"; then
+              echo "The supplied password does not match this P12 file."
+            else
+              echo "The decoded file may not be a valid or supported PKCS#12 certificate."
+            fi
+            exit 1
+          fi
+          echo "P12 container and password validated."
+
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
