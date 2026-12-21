@@ -1,0 +1,1000 @@
+          }
+        }
+        this._currentLevel = i - 1;
+        for (; i < l; i++) {
+          levels[i].object.visible = false;
+        }
+      }
+    }
+    toJSON(meta) {
+      const data = super.toJSON(meta);
+      data.object.autoUpdate = this.autoUpdate;
+      data.object.levels = [];
+      const levels = this.levels;
+      for (let i = 0, l = levels.length; i < l; i++) {
+        const level = levels[i];
+        data.object.levels.push({
+          object: level.object.uuid,
+          distance: level.distance,
+          hysteresis: level.hysteresis
+        });
+      }
+      return data;
+    }
+  };
+  var _vector$7 = /* @__PURE__ */ new Vector3();
+  var _segCenter = /* @__PURE__ */ new Vector3();
+  var _segDir = /* @__PURE__ */ new Vector3();
+  var _diff = /* @__PURE__ */ new Vector3();
+  var Ray = class {
+    /**
+     * Constructs a new ray.
+     *
+     * @param {Vector3} [origin=(0,0,0)] - The origin of the ray.
+     * @param {Vector3} [direction=(0,0,-1)] - The (normalized) direction of the ray.
+     */
+    constructor(origin = new Vector3(), direction = new Vector3(0, 0, -1)) {
+      this.origin = origin;
+      this.direction = direction;
+    }
+    /**
+     * Sets the ray's components by copying the given values.
+     *
+     * @param {Vector3} origin - The origin.
+     * @param {Vector3} direction - The direction.
+     * @return {Ray} A reference to this ray.
+     */
+    set(origin, direction) {
+      this.origin.copy(origin);
+      this.direction.copy(direction);
+      return this;
+    }
+    /**
+     * Copies the values of the given ray to this instance.
+     *
+     * @param {Ray} ray - The ray to copy.
+     * @return {Ray} A reference to this ray.
+     */
+    copy(ray) {
+      this.origin.copy(ray.origin);
+      this.direction.copy(ray.direction);
+      return this;
+    }
+    /**
+     * Returns a vector that is located at a given distance along this ray.
+     *
+     * @param {number} t - The distance along the ray to retrieve a position for.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} A position on the ray.
+     */
+    at(t, target) {
+      return target.copy(this.origin).addScaledVector(this.direction, t);
+    }
+    /**
+     * Adjusts the direction of the ray to point at the given vector in world space.
+     *
+     * @param {Vector3} v - The target position.
+     * @return {Ray} A reference to this ray.
+     */
+    lookAt(v) {
+      this.direction.copy(v).sub(this.origin).normalize();
+      return this;
+    }
+    /**
+     * Shift the origin of this ray along its direction by the given distance.
+     *
+     * @param {number} t - The distance along the ray to interpolate.
+     * @return {Ray} A reference to this ray.
+     */
+    recast(t) {
+      this.origin.copy(this.at(t, _vector$7));
+      return this;
+    }
+    /**
+     * Returns the point along this ray that is closest to the given point.
+     *
+     * @param {Vector3} point - A point in 3D space to get the closet location on the ray for.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The closest point on this ray.
+     */
+    closestPointToPoint(point, target) {
+      target.subVectors(point, this.origin);
+      const directionDistance = target.dot(this.direction);
+      if (directionDistance < 0) {
+        return target.copy(this.origin);
+      }
+      return target.copy(this.origin).addScaledVector(this.direction, directionDistance);
+    }
+    /**
+     * Returns the distance of the closest approach between this ray and the given point.
+     *
+     * @param {Vector3} point - A point in 3D space to compute the distance to.
+     * @return {number} The distance.
+     */
+    distanceToPoint(point) {
+      return Math.sqrt(this.distanceSqToPoint(point));
+    }
+    /**
+     * Returns the squared distance of the closest approach between this ray and the given point.
+     *
+     * @param {Vector3} point - A point in 3D space to compute the distance to.
+     * @return {number} The squared distance.
+     */
+    distanceSqToPoint(point) {
+      const directionDistance = _vector$7.subVectors(point, this.origin).dot(this.direction);
+      if (directionDistance < 0) {
+        return this.origin.distanceToSquared(point);
+      }
+      _vector$7.copy(this.origin).addScaledVector(this.direction, directionDistance);
+      return _vector$7.distanceToSquared(point);
+    }
+    /**
+     * Returns the squared distance between this ray and the given line segment.
+     *
+     * @param {Vector3} v0 - The start point of the line segment.
+     * @param {Vector3} v1 - The end point of the line segment.
+     * @param {Vector3} [optionalPointOnRay] - When provided, it receives the point on this ray that is closest to the segment.
+     * @param {Vector3} [optionalPointOnSegment] - When provided, it receives the point on the line segment that is closest to this ray.
+     * @return {number} The squared distance.
+     */
+    distanceSqToSegment(v0, v1, optionalPointOnRay, optionalPointOnSegment) {
+      _segCenter.copy(v0).add(v1).multiplyScalar(0.5);
+      _segDir.copy(v1).sub(v0).normalize();
+      _diff.copy(this.origin).sub(_segCenter);
+      const segExtent = v0.distanceTo(v1) * 0.5;
+      const a01 = -this.direction.dot(_segDir);
+      const b0 = _diff.dot(this.direction);
+      const b1 = -_diff.dot(_segDir);
+      const c = _diff.lengthSq();
+      const det = Math.abs(1 - a01 * a01);
+      let s0, s1, sqrDist, extDet;
+      if (det > 0) {
+        s0 = a01 * b1 - b0;
+        s1 = a01 * b0 - b1;
+        extDet = segExtent * det;
+        if (s0 >= 0) {
+          if (s1 >= -extDet) {
+            if (s1 <= extDet) {
+              const invDet = 1 / det;
+              s0 *= invDet;
+              s1 *= invDet;
+              sqrDist = s0 * (s0 + a01 * s1 + 2 * b0) + s1 * (a01 * s0 + s1 + 2 * b1) + c;
+            } else {
+              s1 = segExtent;
+              s0 = Math.max(0, -(a01 * s1 + b0));
+              sqrDist = -s0 * s0 + s1 * (s1 + 2 * b1) + c;
+            }
+          } else {
+            s1 = -segExtent;
+            s0 = Math.max(0, -(a01 * s1 + b0));
+            sqrDist = -s0 * s0 + s1 * (s1 + 2 * b1) + c;
+          }
+        } else {
+          if (s1 <= -extDet) {
+            s0 = Math.max(0, -(-a01 * segExtent + b0));
+            s1 = s0 > 0 ? -segExtent : Math.min(Math.max(-segExtent, -b1), segExtent);
+            sqrDist = -s0 * s0 + s1 * (s1 + 2 * b1) + c;
+          } else if (s1 <= extDet) {
+            s0 = 0;
+            s1 = Math.min(Math.max(-segExtent, -b1), segExtent);
+            sqrDist = s1 * (s1 + 2 * b1) + c;
+          } else {
+            s0 = Math.max(0, -(a01 * segExtent + b0));
+            s1 = s0 > 0 ? segExtent : Math.min(Math.max(-segExtent, -b1), segExtent);
+            sqrDist = -s0 * s0 + s1 * (s1 + 2 * b1) + c;
+          }
+        }
+      } else {
+        s1 = a01 > 0 ? -segExtent : segExtent;
+        s0 = Math.max(0, -(a01 * s1 + b0));
+        sqrDist = -s0 * s0 + s1 * (s1 + 2 * b1) + c;
+      }
+      if (optionalPointOnRay) {
+        optionalPointOnRay.copy(this.origin).addScaledVector(this.direction, s0);
+      }
+      if (optionalPointOnSegment) {
+        optionalPointOnSegment.copy(_segCenter).addScaledVector(_segDir, s1);
+      }
+      return sqrDist;
+    }
+    /**
+     * Intersects this ray with the given sphere, returning the intersection
+     * point or `null` if there is no intersection.
+     *
+     * @param {Sphere} sphere - The sphere to intersect.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {?Vector3} The intersection point.
+     */
+    intersectSphere(sphere, target) {
+      if (sphere.radius < 0) return null;
+      _vector$7.subVectors(sphere.center, this.origin);
+      const tca = _vector$7.dot(this.direction);
+      const d2 = _vector$7.dot(_vector$7) - tca * tca;
+      const radius2 = sphere.radius * sphere.radius;
+      if (d2 > radius2) return null;
+      const thc = Math.sqrt(radius2 - d2);
+      const t0 = tca - thc;
+      const t1 = tca + thc;
+      if (t1 < 0) return null;
+      if (t0 < 0) return this.at(t1, target);
+      return this.at(t0, target);
+    }
+    /**
+     * Returns `true` if this ray intersects with the given sphere.
+     *
+     * @param {Sphere} sphere - The sphere to intersect.
+     * @return {boolean} Whether this ray intersects with the given sphere or not.
+     */
+    intersectsSphere(sphere) {
+      if (sphere.radius < 0) return false;
+      return this.distanceSqToPoint(sphere.center) <= sphere.radius * sphere.radius;
+    }
+    /**
+     * Computes the distance from the ray's origin to the given plane. Returns `null` if the ray
+     * does not intersect with the plane.
+     *
+     * @param {Plane} plane - The plane to compute the distance to.
+     * @return {?number} Whether this ray intersects with the given sphere or not.
+     */
+    distanceToPlane(plane) {
+      const denominator = plane.normal.dot(this.direction);
+      if (denominator === 0) {
+        if (plane.distanceToPoint(this.origin) === 0) {
+          return 0;
+        }
+        return null;
+      }
+      const t = -(this.origin.dot(plane.normal) + plane.constant) / denominator;
+      return t >= 0 ? t : null;
+    }
+    /**
+     * Intersects this ray with the given plane, returning the intersection
+     * point or `null` if there is no intersection.
+     *
+     * @param {Plane} plane - The plane to intersect.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {?Vector3} The intersection point.
+     */
+    intersectPlane(plane, target) {
+      const t = this.distanceToPlane(plane);
+      if (t === null) {
+        return null;
+      }
+      return this.at(t, target);
+    }
+    /**
+     * Returns `true` if this ray intersects with the given plane.
+     *
+     * @param {Plane} plane - The plane to intersect.
+     * @return {boolean} Whether this ray intersects with the given plane or not.
+     */
+    intersectsPlane(plane) {
+      const distToPoint = plane.distanceToPoint(this.origin);
+      if (distToPoint === 0) {
+        return true;
+      }
+      const denominator = plane.normal.dot(this.direction);
+      if (denominator * distToPoint < 0) {
+        return true;
+      }
+      return false;
+    }
+    /**
+     * Intersects this ray with the given bounding box, returning the intersection
+     * point or `null` if there is no intersection.
+     *
+     * @param {Box3} box - The box to intersect.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {?Vector3} The intersection point.
+     */
+    intersectBox(box, target) {
+      let tmin, tmax, tymin, tymax, tzmin, tzmax;
+      const invdirx = 1 / this.direction.x, invdiry = 1 / this.direction.y, invdirz = 1 / this.direction.z;
+      const origin = this.origin;
+      if (invdirx >= 0) {
+        tmin = (box.min.x - origin.x) * invdirx;
+        tmax = (box.max.x - origin.x) * invdirx;
+      } else {
+        tmin = (box.max.x - origin.x) * invdirx;
+        tmax = (box.min.x - origin.x) * invdirx;
+      }
+      if (invdiry >= 0) {
+        tymin = (box.min.y - origin.y) * invdiry;
+        tymax = (box.max.y - origin.y) * invdiry;
+      } else {
+        tymin = (box.max.y - origin.y) * invdiry;
+        tymax = (box.min.y - origin.y) * invdiry;
+      }
+      if (tmin > tymax || tymin > tmax) return null;
+      if (tymin > tmin || isNaN(tmin)) tmin = tymin;
+      if (tymax < tmax || isNaN(tmax)) tmax = tymax;
+      if (invdirz >= 0) {
+        tzmin = (box.min.z - origin.z) * invdirz;
+        tzmax = (box.max.z - origin.z) * invdirz;
+      } else {
+        tzmin = (box.max.z - origin.z) * invdirz;
+        tzmax = (box.min.z - origin.z) * invdirz;
+      }
+      if (tmin > tzmax || tzmin > tmax) return null;
+      if (tzmin > tmin || tmin !== tmin) tmin = tzmin;
+      if (tzmax < tmax || tmax !== tmax) tmax = tzmax;
+      if (tmax < 0) return null;
+      return this.at(tmin >= 0 ? tmin : tmax, target);
+    }
+    /**
+     * Returns `true` if this ray intersects with the given box.
+     *
+     * @param {Box3} box - The box to intersect.
+     * @return {boolean} Whether this ray intersects with the given box or not.
+     */
+    intersectsBox(box) {
+      return this.intersectBox(box, _vector$7) !== null;
+    }
+    /**
+     * Intersects this ray with the given triangle, returning the intersection
+     * point or `null` if there is no intersection.
+     *
+     * @param {Vector3} a - The first vertex of the triangle.
+     * @param {Vector3} b - The second vertex of the triangle.
+     * @param {Vector3} c - The third vertex of the triangle.
+     * @param {boolean} backfaceCulling - Whether to use backface culling or not.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {?Vector3} The intersection point.
+     */
+    intersectTriangle(a, b, c, backfaceCulling, target) {
+      const origin = this.origin;
+      const direction = this.direction;
+      const dx = direction.x;
+      const dy = direction.y;
+      const dz = direction.z;
+      const aox = a.x - origin.x, aoy = a.y - origin.y, aoz = a.z - origin.z;
+      const box = b.x - origin.x, boy = b.y - origin.y, boz = b.z - origin.z;
+      const cox = c.x - origin.x, coy = c.y - origin.y, coz = c.z - origin.z;
+      const adx = Math.abs(dx), ady = Math.abs(dy), adz = Math.abs(dz);
+      let dkx, dky, dkz;
+      let akx, aky, akz, bkx, bky, bkz, ckx, cky, ckz;
+      if (adx >= ady && adx >= adz) {
+        dkz = dx;
+        akz = aox;
+        bkz = box;
+        ckz = cox;
+        if (dx >= 0) {
+          dkx = dy;
+          dky = dz;
+          akx = aoy;
+          aky = aoz;
+          bkx = boy;
+          bky = boz;
+          ckx = coy;
+          cky = coz;
+        } else {
+          dkx = dz;
+          dky = dy;
+          akx = aoz;
+          aky = aoy;
+          bkx = boz;
+          bky = boy;
+          ckx = coz;
+          cky = coy;
+        }
+      } else if (ady >= adz) {
+        dkz = dy;
+        akz = aoy;
+        bkz = boy;
+        ckz = coy;
+        if (dy >= 0) {
+          dkx = dz;
+          dky = dx;
+          akx = aoz;
+          aky = aox;
+          bkx = boz;
+          bky = box;
+          ckx = coz;
+          cky = cox;
+        } else {
+          dkx = dx;
+          dky = dz;
+          akx = aox;
+          aky = aoz;
+          bkx = box;
+          bky = boz;
+          ckx = cox;
+          cky = coz;
+        }
+      } else {
+        dkz = dz;
+        akz = aoz;
+        bkz = boz;
+        ckz = coz;
+        if (dz >= 0) {
+          dkx = dx;
+          dky = dy;
+          akx = aox;
+          aky = aoy;
+          bkx = box;
+          bky = boy;
+          ckx = cox;
+          cky = coy;
+        } else {
+          dkx = dy;
+          dky = dx;
+          akx = aoy;
+          aky = aox;
+          bkx = boy;
+          bky = box;
+          ckx = coy;
+          cky = cox;
+        }
+      }
+      if (dkz === 0) return null;
+      const sx = dkx / dkz, sy = dky / dkz, sz = 1 / dkz;
+      const ax = akx - sx * akz, ay = aky - sy * akz;
+      const bx = bkx - sx * bkz, by = bky - sy * bkz;
+      const cx = ckx - sx * ckz, cy = cky - sy * ckz;
+      const u = cx * by - cy * bx;
+      const v = ax * cy - ay * cx;
+      const w = bx * ay - by * ax;
+      if (backfaceCulling) {
+        if (u < 0 || v < 0 || w < 0) return null;
+      } else {
+        if ((u < 0 || v < 0 || w < 0) && (u > 0 || v > 0 || w > 0)) return null;
+      }
+      const det = u + v + w;
+      if (det === 0) return null;
+      const tScaled = sz * (u * akz + v * bkz + w * ckz);
+      if (det > 0 ? tScaled < 0 : tScaled > 0) return null;
+      return this.at(tScaled / det, target);
+    }
+    /**
+     * Transforms this ray with the given 4x4 transformation matrix.
+     *
+     * @param {Matrix4} matrix4 - The transformation matrix.
+     * @return {Ray} A reference to this ray.
+     */
+    applyMatrix4(matrix4) {
+      this.origin.applyMatrix4(matrix4);
+      this.direction.transformDirection(matrix4);
+      return this;
+    }
+    /**
+     * Returns `true` if this ray is equal with the given one.
+     *
+     * @param {Ray} ray - The ray to test for equality.
+     * @return {boolean} Whether this ray is equal with the given one.
+     */
+    equals(ray) {
+      return ray.origin.equals(this.origin) && ray.direction.equals(this.direction);
+    }
+    /**
+     * Returns a new ray with copied values from this instance.
+     *
+     * @return {Ray} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+  };
+  var MeshBasicMaterial = class extends Material {
+    /**
+     * Constructs a new mesh basic material.
+     *
+     * @param {Object} [parameters] - An object with one or more properties
+     * defining the material's appearance. Any property of the material
+     * (including any property from inherited materials) can be passed
+     * in here. Color values can be passed any type of value accepted
+     * by {@link Color#set}.
+     */
+    constructor(parameters) {
+      super();
+      this.isMeshBasicMaterial = true;
+      this.type = "MeshBasicMaterial";
+      this.color = new Color(16777215);
+      this.map = null;
+      this.lightMap = null;
+      this.lightMapIntensity = 1;
+      this.aoMap = null;
+      this.aoMapIntensity = 1;
+      this.specularMap = null;
+      this.alphaMap = null;
+      this.envMap = null;
+      this.envMapRotation = new Euler();
+      this.combine = MultiplyOperation;
+      this.reflectivity = 1;
+      this.refractionRatio = 0.98;
+      this.wireframe = false;
+      this.wireframeLinewidth = 1;
+      this.wireframeLinecap = "round";
+      this.wireframeLinejoin = "round";
+      this.fog = true;
+      this.setValues(parameters);
+    }
+    copy(source) {
+      super.copy(source);
+      this.color.copy(source.color);
+      this.map = source.map;
+      this.lightMap = source.lightMap;
+      this.lightMapIntensity = source.lightMapIntensity;
+      this.aoMap = source.aoMap;
+      this.aoMapIntensity = source.aoMapIntensity;
+      this.specularMap = source.specularMap;
+      this.alphaMap = source.alphaMap;
+      this.envMap = source.envMap;
+      this.envMapRotation.copy(source.envMapRotation);
+      this.combine = source.combine;
+      this.reflectivity = source.reflectivity;
+      this.refractionRatio = source.refractionRatio;
+      this.wireframe = source.wireframe;
+      this.wireframeLinewidth = source.wireframeLinewidth;
+      this.wireframeLinecap = source.wireframeLinecap;
+      this.wireframeLinejoin = source.wireframeLinejoin;
+      this.fog = source.fog;
+      return this;
+    }
+  };
+  var _inverseMatrix$3 = /* @__PURE__ */ new Matrix4();
+  var _ray$3 = /* @__PURE__ */ new Ray();
+  var _sphere$6 = /* @__PURE__ */ new Sphere();
+  var _sphereHitAt = /* @__PURE__ */ new Vector3();
+  var _vA = /* @__PURE__ */ new Vector3();
+  var _vB = /* @__PURE__ */ new Vector3();
+  var _vC = /* @__PURE__ */ new Vector3();
+  var _tempA = /* @__PURE__ */ new Vector3();
+  var _morphA = /* @__PURE__ */ new Vector3();
+  var _intersectionPoint = /* @__PURE__ */ new Vector3();
+  var _intersectionPointWorld = /* @__PURE__ */ new Vector3();
+  var Mesh = class extends Object3D {
+    /**
+     * Constructs a new mesh.
+     *
+     * @param {BufferGeometry} [geometry] - The mesh geometry.
+     * @param {Material|Array<Material>} [material] - The mesh material.
+     */
+    constructor(geometry = new BufferGeometry(), material = new MeshBasicMaterial()) {
+      super();
+      this.isMesh = true;
+      this.type = "Mesh";
+      this.geometry = geometry;
+      this.material = material;
+      this.morphTargetDictionary = void 0;
+      this.morphTargetInfluences = void 0;
+      this.count = 1;
+      this.updateMorphTargets();
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      if (source.morphTargetInfluences !== void 0) {
+        this.morphTargetInfluences = source.morphTargetInfluences.slice();
+      } else {
+        this.morphTargetInfluences = void 0;
+      }
+      if (source.morphTargetDictionary !== void 0) {
+        this.morphTargetDictionary = Object.assign({}, source.morphTargetDictionary);
+      } else {
+        this.morphTargetDictionary = void 0;
+      }
+      this.material = Array.isArray(source.material) ? source.material.slice() : source.material;
+      this.geometry = source.geometry;
+      return this;
+    }
+    /**
+     * Sets the values of {@link Mesh#morphTargetDictionary} and {@link Mesh#morphTargetInfluences}
+     * to make sure existing morph targets can influence this 3D object.
+     */
+    updateMorphTargets() {
+      const geometry = this.geometry;
+      const morphAttributes = geometry.morphAttributes;
+      const keys = Object.keys(morphAttributes);
+      if (keys.length > 0) {
+        const morphAttribute = morphAttributes[keys[0]];
+        if (morphAttribute !== void 0) {
+          this.morphTargetInfluences = [];
+          this.morphTargetDictionary = {};
+          for (let m = 0, ml = morphAttribute.length; m < ml; m++) {
+            const name = morphAttribute[m].name || String(m);
+            this.morphTargetInfluences.push(0);
+            this.morphTargetDictionary[name] = m;
+          }
+        }
+      }
+    }
+    /**
+     * Returns the local-space position of the vertex at the given index, taking into
+     * account the current animation state of both morph targets and skinning.
+     *
+     * @param {number} index - The vertex index.
+     * @param {Vector3} target - The target object that is used to store the method's result.
+     * @return {Vector3} The vertex position in local space.
+     */
+    getVertexPosition(index, target) {
+      const geometry = this.geometry;
+      const position = geometry.attributes.position;
+      const morphPosition = geometry.morphAttributes.position;
+      const morphTargetsRelative = geometry.morphTargetsRelative;
+      target.fromBufferAttribute(position, index);
+      const morphInfluences = this.morphTargetInfluences;
+      if (morphPosition && morphInfluences) {
+        _morphA.set(0, 0, 0);
+        for (let i = 0, il = morphPosition.length; i < il; i++) {
+          const influence = morphInfluences[i];
+          const morphAttribute = morphPosition[i];
+          if (influence === 0) continue;
+          _tempA.fromBufferAttribute(morphAttribute, index);
+          if (morphTargetsRelative) {
+            _morphA.addScaledVector(_tempA, influence);
+          } else {
+            _morphA.addScaledVector(_tempA.sub(target), influence);
+          }
+        }
+        target.add(_morphA);
+      }
+      return target;
+    }
+    /**
+     * Returns `true` if this mesh intersects the given frustum.
+     *
+     * @param {Frustum|FrustumArray} frustum - The frustum to test.
+     * @return {boolean} Whether this mesh intersects the given frustum or not.
+     */
+    intersectsFrustum(frustum) {
+      return frustum.intersectsObject(this);
+    }
+    /**
+     * Computes intersection points between a casted ray and this line.
+     *
+     * @param {Raycaster} raycaster - The raycaster.
+     * @param {Array<Object>} intersects - The target array that holds the intersection points.
+     */
+    raycast(raycaster, intersects2) {
+      const geometry = this.geometry;
+      const material = this.material;
+      const matrixWorld = this.matrixWorld;
+      if (material === void 0) return;
+      if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+      _sphere$6.copy(geometry.boundingSphere);
+      _sphere$6.applyMatrix4(matrixWorld);
+      _ray$3.copy(raycaster.ray).recast(raycaster.near);
+      if (_sphere$6.containsPoint(_ray$3.origin) === false) {
+        if (_ray$3.intersectSphere(_sphere$6, _sphereHitAt) === null) return;
+        if (_ray$3.origin.distanceToSquared(_sphereHitAt) > (raycaster.far - raycaster.near) ** 2) return;
+      }
+      _inverseMatrix$3.copy(matrixWorld).invert();
+      _ray$3.copy(raycaster.ray).applyMatrix4(_inverseMatrix$3);
+      if (geometry.boundingBox !== null) {
+        if (_ray$3.intersectsBox(geometry.boundingBox) === false) return;
+      }
+      this._computeIntersections(raycaster, intersects2, _ray$3);
+    }
+    _computeIntersections(raycaster, intersects2, rayLocalSpace) {
+      let intersection;
+      const geometry = this.geometry;
+      const material = this.material;
+      const index = geometry.index;
+      const position = geometry.attributes.position;
+      const uv = geometry.attributes.uv;
+      const uv1 = geometry.attributes.uv1;
+      const normal = geometry.attributes.normal;
+      const groups = geometry.groups;
+      const drawRange = geometry.drawRange;
+      if (index !== null) {
+        if (Array.isArray(material)) {
+          for (let i = 0, il = groups.length; i < il; i++) {
+            const group = groups[i];
+            const groupMaterial = material[group.materialIndex];
+            const start = Math.max(group.start, drawRange.start);
+            const end = Math.min(index.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
+            for (let j = start, jl = end; j < jl; j += 3) {
+              const a = index.getX(j);
+              const b = index.getX(j + 1);
+              const c = index.getX(j + 2);
+              intersection = checkGeometryIntersection(this, groupMaterial, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
+              if (intersection) {
+                intersection.faceIndex = Math.floor(j / 3);
+                intersection.face.materialIndex = group.materialIndex;
+                intersects2.push(intersection);
+              }
+            }
+          }
+        } else {
+          const start = Math.max(0, drawRange.start);
+          const end = Math.min(index.count, drawRange.start + drawRange.count);
+          for (let i = start, il = end; i < il; i += 3) {
+            const a = index.getX(i);
+            const b = index.getX(i + 1);
+            const c = index.getX(i + 2);
+            intersection = checkGeometryIntersection(this, material, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
+            if (intersection) {
+              intersection.faceIndex = Math.floor(i / 3);
+              intersects2.push(intersection);
+            }
+          }
+        }
+      } else if (position !== void 0) {
+        if (Array.isArray(material)) {
+          for (let i = 0, il = groups.length; i < il; i++) {
+            const group = groups[i];
+            const groupMaterial = material[group.materialIndex];
+            const start = Math.max(group.start, drawRange.start);
+            const end = Math.min(position.count, Math.min(group.start + group.count, drawRange.start + drawRange.count));
+            for (let j = start, jl = end; j < jl; j += 3) {
+              const a = j;
+              const b = j + 1;
+              const c = j + 2;
+              intersection = checkGeometryIntersection(this, groupMaterial, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
+              if (intersection) {
+                intersection.faceIndex = Math.floor(j / 3);
+                intersection.face.materialIndex = group.materialIndex;
+                intersects2.push(intersection);
+              }
+            }
+          }
+        } else {
+          const start = Math.max(0, drawRange.start);
+          const end = Math.min(position.count, drawRange.start + drawRange.count);
+          for (let i = start, il = end; i < il; i += 3) {
+            const a = i;
+            const b = i + 1;
+            const c = i + 2;
+            intersection = checkGeometryIntersection(this, material, raycaster, rayLocalSpace, uv, uv1, normal, a, b, c);
+            if (intersection) {
+              intersection.faceIndex = Math.floor(i / 3);
+              intersects2.push(intersection);
+            }
+          }
+        }
+      }
+    }
+  };
+  function checkIntersection$1(object, material, raycaster, ray, pA, pB, pC, point) {
+    let intersect2;
+    if (material.side === BackSide) {
+      intersect2 = ray.intersectTriangle(pC, pB, pA, true, point);
+    } else {
+      intersect2 = ray.intersectTriangle(pA, pB, pC, material.side === FrontSide, point);
+    }
+    if (intersect2 === null) return null;
+    _intersectionPointWorld.copy(point);
+    _intersectionPointWorld.applyMatrix4(object.matrixWorld);
+    const distance = raycaster.ray.origin.distanceTo(_intersectionPointWorld);
+    if (distance < raycaster.near || distance > raycaster.far) return null;
+    return {
+      distance,
+      point: _intersectionPointWorld.clone(),
+      object
+    };
+  }
+  function checkGeometryIntersection(object, material, raycaster, ray, uv, uv1, normal, a, b, c) {
+    object.getVertexPosition(a, _vA);
+    object.getVertexPosition(b, _vB);
+    object.getVertexPosition(c, _vC);
+    const intersection = checkIntersection$1(object, material, raycaster, ray, _vA, _vB, _vC, _intersectionPoint);
+    if (intersection) {
+      const barycoord = new Vector3();
+      Triangle.getBarycoord(_intersectionPoint, _vA, _vB, _vC, barycoord);
+      if (uv) {
+        intersection.uv = Triangle.getInterpolatedAttribute(uv, a, b, c, barycoord, new Vector2());
+      }
+      if (uv1) {
+        intersection.uv1 = Triangle.getInterpolatedAttribute(uv1, a, b, c, barycoord, new Vector2());
+      }
+      if (normal) {
+        intersection.normal = Triangle.getInterpolatedAttribute(normal, a, b, c, barycoord, new Vector3());
+        if (intersection.normal.dot(ray.direction) > 0) {
+          intersection.normal.multiplyScalar(-1);
+        }
+      }
+      const face = {
+        a,
+        b,
+        c,
+        normal: new Vector3(),
+        materialIndex: 0
+      };
+      Triangle.getNormal(_vA, _vB, _vC, face.normal);
+      intersection.face = face;
+      intersection.barycoord = barycoord;
+    }
+    return intersection;
+  }
+  var _baseVector = /* @__PURE__ */ new Vector4();
+  var _skinIndex = /* @__PURE__ */ new Vector4();
+  var _skinWeight = /* @__PURE__ */ new Vector4();
+  var _vector4 = /* @__PURE__ */ new Vector4();
+  var _matrix4 = /* @__PURE__ */ new Matrix4();
+  var _vertex = /* @__PURE__ */ new Vector3();
+  var _sphere$5 = /* @__PURE__ */ new Sphere();
+  var _inverseMatrix$2 = /* @__PURE__ */ new Matrix4();
+  var _ray$2 = /* @__PURE__ */ new Ray();
+  var SkinnedMesh = class extends Mesh {
+    /**
+     * Constructs a new skinned mesh.
+     *
+     * @param {BufferGeometry} [geometry] - The mesh geometry.
+     * @param {Material|Array<Material>} [material] - The mesh material.
+     */
+    constructor(geometry, material) {
+      super(geometry, material);
+      this.isSkinnedMesh = true;
+      this.type = "SkinnedMesh";
+      this.bindMode = AttachedBindMode;
+      this.bindMatrix = new Matrix4();
+      this.bindMatrixInverse = new Matrix4();
+      this.boundingBox = null;
+      this.boundingSphere = null;
+    }
+    /**
+     * Computes the bounding box of the skinned mesh, and updates {@link SkinnedMesh#boundingBox}.
+     * The bounding box is not automatically computed by the engine; this method must be called by your app.
+     * If the skinned mesh is animated, the bounding box should be recomputed per frame in order to reflect
+     * the current animation state.
+     */
+    computeBoundingBox() {
+      const geometry = this.geometry;
+      if (this.boundingBox === null) {
+        this.boundingBox = new Box3();
+      }
+      this.boundingBox.makeEmpty();
+      const positionAttribute = geometry.getAttribute("position");
+      for (let i = 0; i < positionAttribute.count; i++) {
+        this.getVertexPosition(i, _vertex);
+        this.boundingBox.expandByPoint(_vertex);
+      }
+    }
+    /**
+     * Computes the bounding sphere of the skinned mesh, and updates {@link SkinnedMesh#boundingSphere}.
+     * The bounding sphere is automatically computed by the engine once when it is needed, e.g., for ray casting
+     * and view frustum culling. If the skinned mesh is animated, the bounding sphere should be recomputed
+     * per frame in order to reflect the current animation state.
+     */
+    computeBoundingSphere() {
+      const geometry = this.geometry;
+      if (this.boundingSphere === null) {
+        this.boundingSphere = new Sphere();
+      }
+      this.boundingSphere.makeEmpty();
+      const positionAttribute = geometry.getAttribute("position");
+      for (let i = 0; i < positionAttribute.count; i++) {
+        this.getVertexPosition(i, _vertex);
+        this.boundingSphere.expandByPoint(_vertex);
+      }
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.bindMode = source.bindMode;
+      this.bindMatrix.copy(source.bindMatrix);
+      this.bindMatrixInverse.copy(source.bindMatrixInverse);
+      this.skeleton = source.skeleton;
+      this.boundingBox = source.boundingBox !== null ? source.boundingBox.clone() : null;
+      this.boundingSphere = source.boundingSphere !== null ? source.boundingSphere.clone() : null;
+      return this;
+    }
+    raycast(raycaster, intersects2) {
+      const material = this.material;
+      const matrixWorld = this.matrixWorld;
+      if (material === void 0) return;
+      if (this.boundingSphere === null) this.computeBoundingSphere();
+      _sphere$5.copy(this.boundingSphere);
+      _sphere$5.applyMatrix4(matrixWorld);
+      if (raycaster.ray.intersectsSphere(_sphere$5) === false) return;
+      _inverseMatrix$2.copy(matrixWorld).invert();
+      _ray$2.copy(raycaster.ray).applyMatrix4(_inverseMatrix$2);
+      if (this.boundingBox !== null) {
+        if (_ray$2.intersectsBox(this.boundingBox) === false) return;
+      }
+      this._computeIntersections(raycaster, intersects2, _ray$2);
+    }
+    getVertexPosition(index, target) {
+      super.getVertexPosition(index, target);
+      this.applyBoneTransform(index, target);
+      return target;
+    }
+    /**
+     * Binds the given skeleton to the skinned mesh.
+     *
+     * @param {Skeleton} skeleton - The skeleton to bind.
+     * @param {Matrix4} [bindMatrix] - The bind matrix. If no bind matrix is provided,
+     * the skinned mesh's world matrix will be used instead.
+     */
+    bind(skeleton, bindMatrix) {
+      this.skeleton = skeleton;
+      if (bindMatrix === void 0) {
+        this.updateMatrixWorld(true);
+        this.skeleton.calculateInverses();
+        bindMatrix = this.matrixWorld;
+      }
+      this.bindMatrix.copy(bindMatrix);
+      this.bindMatrixInverse.copy(bindMatrix).invert();
+    }
+    /**
+     * This method sets the skinned mesh in the rest pose).
+     */
+    pose() {
+      this.skeleton.pose();
+    }
+    /**
+     * Normalizes the skin weights which are defined as a buffer attribute
+     * in the skinned mesh's geometry.
+     */
+    normalizeSkinWeights() {
+      const vector = new Vector4();
+      const skinWeight = this.geometry.attributes.skinWeight;
+      for (let i = 0, l = skinWeight.count; i < l; i++) {
+        vector.fromBufferAttribute(skinWeight, i);
+        const scale = 1 / vector.manhattanLength();
+        if (scale !== Infinity) {
+          vector.multiplyScalar(scale);
+        } else {
+          vector.set(1, 0, 0, 0);
+        }
+        skinWeight.setXYZW(i, vector.x, vector.y, vector.z, vector.w);
+      }
+    }
+    updateMatrixWorld(force) {
+      super.updateMatrixWorld(force);
+      if (this.bindMode === AttachedBindMode) {
+        this.bindMatrixInverse.copy(this.matrixWorld).invert();
+      } else if (this.bindMode === DetachedBindMode) {
+        this.bindMatrixInverse.copy(this.bindMatrix).invert();
+      } else {
+        warn("SkinnedMesh: Unrecognized bindMode: " + this.bindMode);
+      }
+    }
+    /**
+     * Applies the bone transform associated with the given index to the given
+     * vector. Can be used to transform positions or direction vectors by providing
+     * a Vector4 with 1 or 0 in the w component respectively. Returns the updated vector.
+     *
+     * @param {number} index - The vertex index.
+     * @param {Vector3|Vector4} target - The target object that is used to store the method's result.
+     * @return {Vector3|Vector4} The updated vertex attribute data.
+     */
+    applyBoneTransform(index, target) {
+      const skeleton = this.skeleton;
+      const geometry = this.geometry;
+      _skinIndex.fromBufferAttribute(geometry.attributes.skinIndex, index);
+      _skinWeight.fromBufferAttribute(geometry.attributes.skinWeight, index);
+      if (target.isVector4) {
+        _baseVector.copy(target);
+        target.set(0, 0, 0, 0);
+      } else {
+        _baseVector.set(target.x, target.y, target.z, 1);
+        target.set(0, 0, 0);
+      }
+      _baseVector.applyMatrix4(this.bindMatrix);
+      for (let i = 0; i < 4; i++) {
+        const weight = _skinWeight.getComponent(i);
+        if (weight !== 0) {
+          const boneIndex = _skinIndex.getComponent(i);
+          _matrix4.multiplyMatrices(skeleton.bones[boneIndex].matrixWorld, skeleton.boneInverses[boneIndex]);
+          target.addScaledVector(_vector4.copy(_baseVector).applyMatrix4(_matrix4), weight);
+        }
+      }
+      if (target.isVector4) {
+        target.w = _baseVector.w;
+      }
+      return target.applyMatrix4(this.bindMatrixInverse);
+    }
+  };
+  var Bone = class extends Object3D {
+    /**
+     * Constructs a new bone.
+     */
+    constructor() {
+      super();
+      this.isBone = true;
+      this.type = "Bone";
+    }
+  };
+  var DataTexture = class extends Texture {
+    /**
+     * Constructs a new data texture.
+     *
+     * @param {?TypedArray} [data=null] - The buffer data.
+     * @param {number} [width=1] - The width of the texture.
+     * @param {number} [height=1] - The height of the texture.
+     * @param {number} [format=RGBAFormat] - The texture format.
+     * @param {number} [type=UnsignedByteType] - The texture type.
+     * @param {number} [mapping=Texture.DEFAULT_MAPPING] - The texture mapping.
+     * @param {number} [wrapS=ClampToEdgeWrapping] - The wrapS value.
+     * @param {number} [wrapT=ClampToEdgeWrapping] - The wrapT value.
+     * @param {number} [magFilter=NearestFilter] - The mag filter value.
+     * @param {number} [minFilter=NearestFilter] - The min filter value.
