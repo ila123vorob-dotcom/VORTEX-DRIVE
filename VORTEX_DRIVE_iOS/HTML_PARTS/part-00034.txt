@@ -1,0 +1,1000 @@
+    set(radius, phi, theta) {
+      this.radius = radius;
+      this.phi = phi;
+      this.theta = theta;
+      return this;
+    }
+    /**
+     * Copies the values of the given spherical to this instance.
+     *
+     * @param {Spherical} other - The spherical to copy.
+     * @return {Spherical} A reference to this spherical.
+     */
+    copy(other) {
+      this.radius = other.radius;
+      this.phi = other.phi;
+      this.theta = other.theta;
+      return this;
+    }
+    /**
+     * Restricts the polar angle [page:.phi phi] to be between `0.000001` and pi -
+     * `0.000001`.
+     *
+     * @return {Spherical} A reference to this spherical.
+     */
+    makeSafe() {
+      const EPS = 1e-6;
+      this.phi = clamp(this.phi, EPS, Math.PI - EPS);
+      return this;
+    }
+    /**
+     * Sets the spherical components from the given vector which is assumed to hold
+     * Cartesian coordinates.
+     *
+     * @param {Vector3} v - The vector to set.
+     * @return {Spherical} A reference to this spherical.
+     */
+    setFromVector3(v) {
+      return this.setFromCartesianCoords(v.x, v.y, v.z);
+    }
+    /**
+     * Sets the spherical components from the given Cartesian coordinates.
+     *
+     * @param {number} x - The x value.
+     * @param {number} y - The y value.
+     * @param {number} z - The z value.
+     * @return {Spherical} A reference to this spherical.
+     */
+    setFromCartesianCoords(x, y, z) {
+      this.radius = Math.sqrt(x * x + y * y + z * z);
+      if (this.radius === 0) {
+        this.theta = 0;
+        this.phi = 0;
+      } else {
+        this.theta = Math.atan2(x, z);
+        this.phi = Math.acos(clamp(y / this.radius, -1, 1));
+      }
+      return this;
+    }
+    /**
+     * Returns a new spherical with copied values from this instance.
+     *
+     * @return {Spherical} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+  };
+  var Cylindrical = class {
+    /**
+     * Constructs a new cylindrical.
+     *
+     * @param {number} [radius=1] - The distance from the origin to a point in the x-z plane.
+     * @param {number} [theta=0] - A counterclockwise angle in the x-z plane measured in radians from the positive z-axis.
+     * @param {number} [y=0] - The height above the x-z plane.
+     */
+    constructor(radius = 1, theta = 0, y = 0) {
+      this.radius = radius;
+      this.theta = theta;
+      this.y = y;
+    }
+    /**
+     * Sets the cylindrical components by copying the given values.
+     *
+     * @param {number} radius - The radius.
+     * @param {number} theta - The theta angle.
+     * @param {number} y - The height value.
+     * @return {Cylindrical} A reference to this cylindrical.
+     */
+    set(radius, theta, y) {
+      this.radius = radius;
+      this.theta = theta;
+      this.y = y;
+      return this;
+    }
+    /**
+     * Copies the values of the given cylindrical to this instance.
+     *
+     * @param {Cylindrical} other - The cylindrical to copy.
+     * @return {Cylindrical} A reference to this cylindrical.
+     */
+    copy(other) {
+      this.radius = other.radius;
+      this.theta = other.theta;
+      this.y = other.y;
+      return this;
+    }
+    /**
+     * Sets the cylindrical components from the given vector which is assumed to hold
+     * Cartesian coordinates.
+     *
+     * @param {Vector3} v - The vector to set.
+     * @return {Cylindrical} A reference to this cylindrical.
+     */
+    setFromVector3(v) {
+      return this.setFromCartesianCoords(v.x, v.y, v.z);
+    }
+    /**
+     * Sets the cylindrical components from the given Cartesian coordinates.
+     *
+     * @param {number} x - The x value.
+     * @param {number} y - The x value.
+     * @param {number} z - The x value.
+     * @return {Cylindrical} A reference to this cylindrical.
+     */
+    setFromCartesianCoords(x, y, z) {
+      this.radius = Math.sqrt(x * x + z * z);
+      this.theta = Math.atan2(x, z);
+      this.y = y;
+      return this;
+    }
+    /**
+     * Returns a new cylindrical with copied values from this instance.
+     *
+     * @return {Cylindrical} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+  };
+  var Matrix2 = class {
+    static {
+      this.prototype.isMatrix2 = true;
+    }
+    /**
+     * Constructs a new 2x2 matrix. The arguments are supposed to be
+     * in row-major order. If no arguments are provided, the constructor
+     * initializes the matrix as an identity matrix.
+     *
+     * @param {number} [n11] - 1-1 matrix element.
+     * @param {number} [n12] - 1-2 matrix element.
+     * @param {number} [n21] - 2-1 matrix element.
+     * @param {number} [n22] - 2-2 matrix element.
+     */
+    constructor(n11, n12, n21, n22) {
+      this.elements = [
+        1,
+        0,
+        0,
+        1
+      ];
+      if (n11 !== void 0) {
+        this.set(n11, n12, n21, n22);
+      }
+    }
+    /**
+     * Sets this matrix to the 2x2 identity matrix.
+     *
+     * @return {Matrix2} A reference to this matrix.
+     */
+    identity() {
+      this.set(
+        1,
+        0,
+        0,
+        1
+      );
+      return this;
+    }
+    /**
+     * Sets the elements of the matrix from the given array.
+     *
+     * @param {Array<number>} array - The matrix elements in column-major order.
+     * @param {number} [offset=0] - Index of the first element in the array.
+     * @return {Matrix2} A reference to this matrix.
+     */
+    fromArray(array, offset = 0) {
+      for (let i = 0; i < 4; i++) {
+        this.elements[i] = array[i + offset];
+      }
+      return this;
+    }
+    /**
+     * Sets the elements of the matrix.The arguments are supposed to be
+     * in row-major order.
+     *
+     * @param {number} n11 - 1-1 matrix element.
+     * @param {number} n12 - 1-2 matrix element.
+     * @param {number} n21 - 2-1 matrix element.
+     * @param {number} n22 - 2-2 matrix element.
+     * @return {Matrix2} A reference to this matrix.
+     */
+    set(n11, n12, n21, n22) {
+      const te = this.elements;
+      te[0] = n11;
+      te[2] = n12;
+      te[1] = n21;
+      te[3] = n22;
+      return this;
+    }
+  };
+  var _vector$4 = /* @__PURE__ */ new Vector2();
+  var Box2 = class {
+    /**
+     * Constructs a new bounding box.
+     *
+     * @param {Vector2} [min=(Infinity,Infinity)] - A vector representing the lower boundary of the box.
+     * @param {Vector2} [max=(-Infinity,-Infinity)] - A vector representing the upper boundary of the box.
+     */
+    constructor(min = new Vector2(Infinity, Infinity), max = new Vector2(-Infinity, -Infinity)) {
+      this.isBox2 = true;
+      this.min = min;
+      this.max = max;
+    }
+    /**
+     * Sets the lower and upper boundaries of this box.
+     * Please note that this method only copies the values from the given objects.
+     *
+     * @param {Vector2} min - The lower boundary of the box.
+     * @param {Vector2} max - The upper boundary of the box.
+     * @return {Box2} A reference to this bounding box.
+     */
+    set(min, max) {
+      this.min.copy(min);
+      this.max.copy(max);
+      return this;
+    }
+    /**
+     * Sets the upper and lower bounds of this box so it encloses the position data
+     * in the given array.
+     *
+     * @param {Array<Vector2>} points - An array holding 2D position data as instances of {@link Vector2}.
+     * @return {Box2} A reference to this bounding box.
+     */
+    setFromPoints(points) {
+      this.makeEmpty();
+      for (let i = 0, il = points.length; i < il; i++) {
+        this.expandByPoint(points[i]);
+      }
+      return this;
+    }
+    /**
+     * Centers this box on the given center vector and sets this box's width, height and
+     * depth to the given size values.
+     *
+     * @param {Vector2} center - The center of the box.
+     * @param {Vector2} size - The x and y dimensions of the box.
+     * @return {Box2} A reference to this bounding box.
+     */
+    setFromCenterAndSize(center, size) {
+      const halfSize = _vector$4.copy(size).multiplyScalar(0.5);
+      this.min.copy(center).sub(halfSize);
+      this.max.copy(center).add(halfSize);
+      return this;
+    }
+    /**
+     * Returns a new box with copied values from this instance.
+     *
+     * @return {Box2} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+    /**
+     * Copies the values of the given box to this instance.
+     *
+     * @param {Box2} box - The box to copy.
+     * @return {Box2} A reference to this bounding box.
+     */
+    copy(box) {
+      this.min.copy(box.min);
+      this.max.copy(box.max);
+      return this;
+    }
+    /**
+     * Makes this box empty which means in encloses a zero space in 2D.
+     *
+     * @return {Box2} A reference to this bounding box.
+     */
+    makeEmpty() {
+      this.min.x = this.min.y = Infinity;
+      this.max.x = this.max.y = -Infinity;
+      return this;
+    }
+    /**
+     * Returns true if this box includes zero points within its bounds.
+     * Note that a box with equal lower and upper bounds still includes one
+     * point, the one both bounds share.
+     *
+     * @return {boolean} Whether this box is empty or not.
+     */
+    isEmpty() {
+      return this.max.x < this.min.x || this.max.y < this.min.y;
+    }
+    /**
+     * Returns the center point of this box.
+     *
+     * @param {Vector2} target - The target vector that is used to store the method's result.
+     * @return {Vector2} The center point.
+     */
+    getCenter(target) {
+      return this.isEmpty() ? target.set(0, 0) : target.addVectors(this.min, this.max).multiplyScalar(0.5);
+    }
+    /**
+     * Returns the dimensions of this box.
+     *
+     * @param {Vector2} target - The target vector that is used to store the method's result.
+     * @return {Vector2} The size.
+     */
+    getSize(target) {
+      return this.isEmpty() ? target.set(0, 0) : target.subVectors(this.max, this.min);
+    }
+    /**
+     * Expands the boundaries of this box to include the given point.
+     *
+     * @param {Vector2} point - The point that should be included by the bounding box.
+     * @return {Box2} A reference to this bounding box.
+     */
+    expandByPoint(point) {
+      this.min.min(point);
+      this.max.max(point);
+      return this;
+    }
+    /**
+     * Expands this box equilaterally by the given vector. The width of this
+     * box will be expanded by the x component of the vector in both
+     * directions. The height of this box will be expanded by the y component of
+     * the vector in both directions.
+     *
+     * @param {Vector2} vector - The vector that should expand the bounding box.
+     * @return {Box2} A reference to this bounding box.
+     */
+    expandByVector(vector) {
+      this.min.sub(vector);
+      this.max.add(vector);
+      return this;
+    }
+    /**
+     * Expands each dimension of the box by the given scalar. If negative, the
+     * dimensions of the box will be contracted.
+     *
+     * @param {number} scalar - The scalar value that should expand the bounding box.
+     * @return {Box2} A reference to this bounding box.
+     */
+    expandByScalar(scalar) {
+      this.min.addScalar(-scalar);
+      this.max.addScalar(scalar);
+      return this;
+    }
+    /**
+     * Returns `true` if the given point lies within or on the boundaries of this box.
+     *
+     * @param {Vector2} point - The point to test.
+     * @return {boolean} Whether the bounding box contains the given point or not.
+     */
+    containsPoint(point) {
+      return point.x >= this.min.x && point.x <= this.max.x && point.y >= this.min.y && point.y <= this.max.y;
+    }
+    /**
+     * Returns `true` if this bounding box includes the entirety of the given bounding box.
+     * If this box and the given one are identical, this function also returns `true`.
+     *
+     * @param {Box2} box - The bounding box to test.
+     * @return {boolean} Whether the bounding box contains the given bounding box or not.
+     */
+    containsBox(box) {
+      return this.min.x <= box.min.x && box.max.x <= this.max.x && this.min.y <= box.min.y && box.max.y <= this.max.y;
+    }
+    /**
+     * Returns a point as a proportion of this box's width and height.
+     *
+     * @param {Vector2} point - A point in 2D space.
+     * @param {Vector2} target - The target vector that is used to store the method's result.
+     * @return {Vector2} A point as a proportion of this box's width and height.
+     */
+    getParameter(point, target) {
+      return target.set(
+        (point.x - this.min.x) / (this.max.x - this.min.x),
+        (point.y - this.min.y) / (this.max.y - this.min.y)
+      );
+    }
+    /**
+     * Returns `true` if the given bounding box intersects with this bounding box.
+     *
+     * @param {Box2} box - The bounding box to test.
+     * @return {boolean} Whether the given bounding box intersects with this bounding box.
+     */
+    intersectsBox(box) {
+      return box.max.x >= this.min.x && box.min.x <= this.max.x && box.max.y >= this.min.y && box.min.y <= this.max.y;
+    }
+    /**
+     * Clamps the given point within the bounds of this box.
+     *
+     * @param {Vector2} point - The point to clamp.
+     * @param {Vector2} target - The target vector that is used to store the method's result.
+     * @return {Vector2} The clamped point.
+     */
+    clampPoint(point, target) {
+      return target.copy(point).clamp(this.min, this.max);
+    }
+    /**
+     * Returns the euclidean distance from any edge of this box to the specified point. If
+     * the given point lies inside of this box, the distance will be `0`.
+     *
+     * @param {Vector2} point - The point to compute the distance to.
+     * @return {number} The euclidean distance.
+     */
+    distanceToPoint(point) {
+      return this.clampPoint(point, _vector$4).distanceTo(point);
+    }
+    /**
+     * Computes the intersection of this bounding box and the given one, setting the upper
+     * bound of this box to the lesser of the two boxes' upper bounds and the
+     * lower bound of this box to the greater of the two boxes' lower bounds. If
+     * there's no overlap, makes this box empty.
+     *
+     * @param {Box2} box - The bounding box to intersect with.
+     * @return {Box2} A reference to this bounding box.
+     */
+    intersect(box) {
+      this.min.max(box.min);
+      this.max.min(box.max);
+      if (this.isEmpty()) this.makeEmpty();
+      return this;
+    }
+    /**
+     * Computes the union of this box and another and the given one, setting the upper
+     * bound of this box to the greater of the two boxes' upper bounds and the
+     * lower bound of this box to the lesser of the two boxes' lower bounds.
+     *
+     * @param {Box2} box - The bounding box that will be unioned with this instance.
+     * @return {Box2} A reference to this bounding box.
+     */
+    union(box) {
+      this.min.min(box.min);
+      this.max.max(box.max);
+      return this;
+    }
+    /**
+     * Adds the given offset to both the upper and lower bounds of this bounding box,
+     * effectively moving it in 2D space.
+     *
+     * @param {Vector2} offset - The offset that should be used to translate the bounding box.
+     * @return {Box2} A reference to this bounding box.
+     */
+    translate(offset) {
+      this.min.add(offset);
+      this.max.add(offset);
+      return this;
+    }
+    /**
+     * Returns `true` if this bounding box is equal with the given one.
+     *
+     * @param {Box2} box - The box to test for equality.
+     * @return {boolean} Whether this bounding box is equal with the given one.
+     */
+    equals(box) {
+      return box.min.equals(this.min) && box.max.equals(this.max);
+    }
+  };
+  var _startP = /* @__PURE__ */ new Vector3();
+  var _startEnd = /* @__PURE__ */ new Vector3();
+  var _d1 = /* @__PURE__ */ new Vector3();
+  var _d2 = /* @__PURE__ */ new Vector3();
+  var _r = /* @__PURE__ */ new Vector3();
+  var _c1 = /* @__PURE__ */ new Vector3();
+  var _c2 = /* @__PURE__ */ new Vector3();
+  var Line3 = class {
+    /**
+     * Constructs a new line segment.
+     *
+     * @param {Vector3} [start=(0,0,0)] - Start of the line segment.
+     * @param {Vector3} [end=(0,0,0)] - End of the line segment.
+     */
+    constructor(start = new Vector3(), end = new Vector3()) {
+      this.start = start;
+      this.end = end;
+    }
+    /**
+     * Sets the start and end values by copying the given vectors.
+     *
+     * @param {Vector3} start - The start point.
+     * @param {Vector3} end - The end point.
+     * @return {Line3} A reference to this line segment.
+     */
+    set(start, end) {
+      this.start.copy(start);
+      this.end.copy(end);
+      return this;
+    }
+    /**
+     * Copies the values of the given line segment to this instance.
+     *
+     * @param {Line3} line - The line segment to copy.
+     * @return {Line3} A reference to this line segment.
+     */
+    copy(line) {
+      this.start.copy(line.start);
+      this.end.copy(line.end);
+      return this;
+    }
+    /**
+     * Returns the center of the line segment.
+     *
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The center point.
+     */
+    getCenter(target) {
+      return target.addVectors(this.start, this.end).multiplyScalar(0.5);
+    }
+    /**
+     * Returns the delta vector of the line segment's start and end point.
+     *
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The delta vector.
+     */
+    delta(target) {
+      return target.subVectors(this.end, this.start);
+    }
+    /**
+     * Returns the squared Euclidean distance between the line' start and end point.
+     *
+     * @return {number} The squared Euclidean distance.
+     */
+    distanceSq() {
+      return this.start.distanceToSquared(this.end);
+    }
+    /**
+     * Returns the Euclidean distance between the line' start and end point.
+     *
+     * @return {number} The Euclidean distance.
+     */
+    distance() {
+      return this.start.distanceTo(this.end);
+    }
+    /**
+     * Returns a vector at a certain position along the line segment.
+     *
+     * @param {number} t - A value between `[0,1]` to represent a position along the line segment.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The point along the line segment.
+     */
+    at(t, target) {
+      return this.delta(target).multiplyScalar(t).add(this.start);
+    }
+    /**
+     * Returns a point parameter based on the closest point as projected on the line segment.
+     *
+     * @param {Vector3} point - The point for which to return a point parameter.
+     * @param {boolean} clampToLine - Whether to clamp the result to the range `[0,1]` or not.
+     * @return {number} The point parameter.
+     */
+    closestPointToPointParameter(point, clampToLine) {
+      _startP.subVectors(point, this.start);
+      _startEnd.subVectors(this.end, this.start);
+      const startEnd2 = _startEnd.dot(_startEnd);
+      if (startEnd2 === 0) return 0;
+      const startEnd_startP = _startEnd.dot(_startP);
+      let t = startEnd_startP / startEnd2;
+      if (clampToLine) {
+        t = clamp(t, 0, 1);
+      }
+      return t;
+    }
+    /**
+     * Returns the closest point on the line for a given point.
+     *
+     * @param {Vector3} point - The point to compute the closest point on the line for.
+     * @param {boolean} clampToLine - Whether to clamp the result to the range `[0,1]` or not.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The closest point on the line.
+     */
+    closestPointToPoint(point, clampToLine, target) {
+      const t = this.closestPointToPointParameter(point, clampToLine);
+      return this.delta(target).multiplyScalar(t).add(this.start);
+    }
+    /**
+     * Returns the closest squared distance between this line segment and the given one.
+     *
+     * @param {Line3} line - The line segment to compute the closest squared distance to.
+     * @param {Vector3} [c1] - The closest point on this line segment.
+     * @param {Vector3} [c2] - The closest point on the given line segment.
+     * @return {number} The squared distance between this line segment and the given one.
+     */
+    distanceSqToLine3(line, c1 = _c1, c2 = _c2) {
+      const EPSILON = 1e-8 * 1e-8;
+      let s, t;
+      const p1 = this.start;
+      const p2 = line.start;
+      const q1 = this.end;
+      const q2 = line.end;
+      _d1.subVectors(q1, p1);
+      _d2.subVectors(q2, p2);
+      _r.subVectors(p1, p2);
+      const a = _d1.dot(_d1);
+      const e = _d2.dot(_d2);
+      const f = _d2.dot(_r);
+      if (a <= EPSILON && e <= EPSILON) {
+        c1.copy(p1);
+        c2.copy(p2);
+        return c1.distanceToSquared(c2);
+      }
+      if (a <= EPSILON) {
+        s = 0;
+        t = f / e;
+        t = clamp(t, 0, 1);
+      } else {
+        const c = _d1.dot(_r);
+        if (e <= EPSILON) {
+          t = 0;
+          s = clamp(-c / a, 0, 1);
+        } else {
+          const b = _d1.dot(_d2);
+          const denom = a * e - b * b;
+          if (denom !== 0) {
+            s = clamp((b * f - c * e) / denom, 0, 1);
+          } else {
+            s = 0;
+          }
+          t = (b * s + f) / e;
+          if (t < 0) {
+            t = 0;
+            s = clamp(-c / a, 0, 1);
+          } else if (t > 1) {
+            t = 1;
+            s = clamp((b - c) / a, 0, 1);
+          }
+        }
+      }
+      c1.copy(p1).addScaledVector(_d1, s);
+      c2.copy(p2).addScaledVector(_d2, t);
+      return c1.distanceToSquared(c2);
+    }
+    /**
+     * Applies a 4x4 transformation matrix to this line segment.
+     *
+     * @param {Matrix4} matrix - The transformation matrix.
+     * @return {Line3} A reference to this line segment.
+     */
+    applyMatrix4(matrix) {
+      this.start.applyMatrix4(matrix);
+      this.end.applyMatrix4(matrix);
+      return this;
+    }
+    /**
+     * Returns `true` if this line segment is equal with the given one.
+     *
+     * @param {Line3} line - The line segment to test for equality.
+     * @return {boolean} Whether this line segment is equal with the given one.
+     */
+    equals(line) {
+      return line.start.equals(this.start) && line.end.equals(this.end);
+    }
+    /**
+     * Returns a new line segment with copied values from this instance.
+     *
+     * @return {Line3} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+  };
+  var _vector$3 = /* @__PURE__ */ new Vector3();
+  var SpotLightHelper = class extends Object3D {
+    /**
+     * Constructs a new spot light helper.
+     *
+     * @param {HemisphereLight} light - The light to be visualized.
+     * @param {number|Color|string} [color] - The helper's color. If not set, the helper will take
+     * the color of the light.
+     */
+    constructor(light, color) {
+      super();
+      this.light = light;
+      this.matrixAutoUpdate = false;
+      this.color = color;
+      this.type = "SpotLightHelper";
+      const geometry = new BufferGeometry();
+      const positions = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        -1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        -1,
+        1
+      ];
+      for (let i = 0, j = 1, l = 32; i < l; i++, j++) {
+        const p1 = i / l * Math.PI * 2;
+        const p2 = j / l * Math.PI * 2;
+        positions.push(
+          Math.cos(p1),
+          Math.sin(p1),
+          1,
+          Math.cos(p2),
+          Math.sin(p2),
+          1
+        );
+      }
+      geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+      const material = new LineBasicMaterial({ fog: false, toneMapped: false });
+      this.cone = new LineSegments(geometry, material);
+      this.add(this.cone);
+      this.update();
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.cone.geometry.dispose();
+      this.cone.material.dispose();
+    }
+    /**
+     * Updates the helper to match the position and direction of the
+     * light being visualized.
+     */
+    update() {
+      this.light.updateWorldMatrix(true, false);
+      this.light.target.updateWorldMatrix(true, false);
+      if (this.parent) {
+        this.parent.updateWorldMatrix(true);
+        this.matrix.copy(this.parent.matrixWorld).invert().multiply(this.light.matrixWorld);
+      } else {
+        this.matrix.copy(this.light.matrixWorld);
+      }
+      this.matrixWorldNeedsUpdate = true;
+      const coneLength = this.light.distance ? this.light.distance : 1e3;
+      const coneWidth = coneLength * Math.tan(this.light.angle);
+      this.cone.scale.set(coneWidth, coneWidth, coneLength);
+      _vector$3.setFromMatrixPosition(this.light.target.matrixWorld);
+      this.cone.lookAt(_vector$3);
+      if (this.color !== void 0) {
+        this.cone.material.color.set(this.color);
+      } else {
+        this.cone.material.color.copy(this.light.color);
+      }
+    }
+  };
+  var _vector$2 = /* @__PURE__ */ new Vector3();
+  var _boneMatrix = /* @__PURE__ */ new Matrix4();
+  var _matrixWorldInv = /* @__PURE__ */ new Matrix4();
+  var SkeletonHelper = class extends LineSegments {
+    /**
+     * Constructs a new skeleton helper.
+     *
+     * @param {Object3D} object -  Usually an instance of {@link SkinnedMesh}. However, any 3D object
+     * can be used if it represents a hierarchy of bones (see {@link Bone}).
+     */
+    constructor(object) {
+      const bones = getBoneList(object);
+      const geometry = new BufferGeometry();
+      const vertices = [];
+      const colors = [];
+      for (let i = 0; i < bones.length; i++) {
+        const bone = bones[i];
+        if (bone.parent && bone.parent.isBone) {
+          vertices.push(0, 0, 0);
+          vertices.push(0, 0, 0);
+          colors.push(0, 0, 0);
+          colors.push(0, 0, 0);
+        }
+      }
+      geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      const material = new LineBasicMaterial({ vertexColors: true, depthTest: false, depthWrite: false, toneMapped: false, transparent: true });
+      super(geometry, material);
+      this.isSkeletonHelper = true;
+      this.type = "SkeletonHelper";
+      this.root = object;
+      this.bones = bones;
+      this.matrix = object.matrixWorld;
+      this.matrixAutoUpdate = false;
+      const color1 = new Color(255);
+      const color2 = new Color(65280);
+      this.setColors(color1, color2);
+    }
+    updateMatrixWorld(force) {
+      const bones = this.bones;
+      const geometry = this.geometry;
+      const position = geometry.getAttribute("position");
+      _matrixWorldInv.copy(this.root.matrixWorld).invert();
+      for (let i = 0, j = 0; i < bones.length; i++) {
+        const bone = bones[i];
+        if (bone.parent && bone.parent.isBone) {
+          _boneMatrix.multiplyMatrices(_matrixWorldInv, bone.matrixWorld);
+          _vector$2.setFromMatrixPosition(_boneMatrix);
+          position.setXYZ(j, _vector$2.x, _vector$2.y, _vector$2.z);
+          _boneMatrix.multiplyMatrices(_matrixWorldInv, bone.parent.matrixWorld);
+          _vector$2.setFromMatrixPosition(_boneMatrix);
+          position.setXYZ(j + 1, _vector$2.x, _vector$2.y, _vector$2.z);
+          j += 2;
+        }
+      }
+      geometry.getAttribute("position").needsUpdate = true;
+      super.updateMatrixWorld(force);
+    }
+    /**
+     * Defines the colors of the helper.
+     *
+     * @param {Color} color1 - The first line color for each bone.
+     * @param {Color} color2 - The second line color for each bone.
+     * @return {SkeletonHelper} A reference to this helper.
+     */
+    setColors(color1, color2) {
+      const geometry = this.geometry;
+      const colorAttribute = geometry.getAttribute("color");
+      for (let i = 0; i < colorAttribute.count; i += 2) {
+        colorAttribute.setXYZ(i, color1.r, color1.g, color1.b);
+        colorAttribute.setXYZ(i + 1, color2.r, color2.g, color2.b);
+      }
+      colorAttribute.needsUpdate = true;
+      return this;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+  };
+  function getBoneList(object) {
+    const boneList = [];
+    if (object.isBone === true) {
+      boneList.push(object);
+    }
+    for (let i = 0; i < object.children.length; i++) {
+      boneList.push(...getBoneList(object.children[i]));
+    }
+    return boneList;
+  }
+  var PointLightHelper = class extends Mesh {
+    /**
+     * Constructs a new point light helper.
+     *
+     * @param {PointLight} light - The light to be visualized.
+     * @param {number} [sphereSize=1] - The size of the sphere helper.
+     * @param {number|Color|string} [color] - The helper's color. If not set, the helper will take
+     * the color of the light.
+     */
+    constructor(light, sphereSize, color) {
+      const geometry = new SphereGeometry(sphereSize, 4, 2);
+      const material = new MeshBasicMaterial({ wireframe: true, fog: false, toneMapped: false });
+      super(geometry, material);
+      this.light = light;
+      this.color = color;
+      this.type = "PointLightHelper";
+      this.matrix = this.light.matrixWorld;
+      this.matrixAutoUpdate = false;
+      this.update();
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.geometry.dispose();
+      this.material.dispose();
+    }
+    /**
+     * Updates the helper to match the position of the
+     * light being visualized.
+     */
+    update() {
+      this.matrixWorldNeedsUpdate = true;
+      this.light.updateWorldMatrix(true, false);
+      if (this.color !== void 0) {
+        this.material.color.set(this.color);
+      } else {
+        this.material.color.copy(this.light.color);
+      }
+    }
+  };
+  var _vector$1 = /* @__PURE__ */ new Vector3();
+  var _color1 = /* @__PURE__ */ new Color();
+  var _color2 = /* @__PURE__ */ new Color();
+  var HemisphereLightHelper = class extends Object3D {
+    /**
+     * Constructs a new hemisphere light helper.
+     *
+     * @param {HemisphereLight} light - The light to be visualized.
+     * @param {number} [size=1] - The size of the mesh used to visualize the light.
+     * @param {number|Color|string} [color] - The helper's color. If not set, the helper will take
+     * the color of the light.
+     */
+    constructor(light, size, color) {
+      super();
+      this.light = light;
+      this.matrix = light.matrixWorld;
+      this.matrixAutoUpdate = false;
+      this.color = color;
+      this.type = "HemisphereLightHelper";
+      const geometry = new OctahedronGeometry(size);
+      geometry.rotateY(Math.PI * 0.5);
+      this.material = new MeshBasicMaterial({ wireframe: true, fog: false, toneMapped: false });
+      if (this.color === void 0) this.material.vertexColors = true;
+      const position = geometry.getAttribute("position");
+      const colors = new Float32Array(position.count * 3);
+      geometry.setAttribute("color", new BufferAttribute(colors, 3));
+      this.add(new Mesh(geometry, this.material));
+      this.update();
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.children[0].geometry.dispose();
+      this.children[0].material.dispose();
+    }
+    /**
+     * Updates the helper to match the position and direction of the
+     * light being visualized.
+     */
+    update() {
+      const mesh = this.children[0];
+      if (this.color !== void 0) {
+        this.material.color.set(this.color);
+      } else {
+        const colors = mesh.geometry.getAttribute("color");
+        _color1.copy(this.light.color);
+        _color2.copy(this.light.groundColor);
+        for (let i = 0, l = colors.count; i < l; i++) {
+          const color = i < l / 2 ? _color1 : _color2;
+          colors.setXYZ(i, color.r, color.g, color.b);
+        }
+        colors.needsUpdate = true;
+      }
+      this.matrixWorldNeedsUpdate = true;
+      this.light.updateWorldMatrix(true, false);
+      mesh.lookAt(_vector$1.setFromMatrixPosition(this.light.matrixWorld).negate());
+    }
+  };
+  var GridHelper = class extends LineSegments {
+    /**
+     * Constructs a new grid helper.
+     *
+     * @param {number} [size=10] - The size of the grid.
+     * @param {number} [divisions=10] - The number of divisions across the grid.
+     * @param {number|Color|string} [color1=0x444444] - The color of the center line.
+     * @param {number|Color|string} [color2=0x888888] - The color of the lines of the grid.
+     */
+    constructor(size = 10, divisions = 10, color1 = 4473924, color2 = 8947848) {
+      color1 = new Color(color1);
+      color2 = new Color(color2);
+      const center = divisions / 2;
+      const step = size / divisions;
+      const halfSize = size / 2;
+      const vertices = [], colors = [];
+      for (let i = 0, j = 0, k = -halfSize; i <= divisions; i++, k += step) {
+        vertices.push(-halfSize, 0, k, halfSize, 0, k);
+        vertices.push(k, 0, -halfSize, k, 0, halfSize);
+        const color = i === center ? color1 : color2;
+        color.toArray(colors, j);
+        j += 3;
+        color.toArray(colors, j);
+        j += 3;
+        color.toArray(colors, j);
+        j += 3;
+        color.toArray(colors, j);
+        j += 3;
+      }
