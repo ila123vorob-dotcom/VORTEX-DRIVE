@@ -1,0 +1,1000 @@
+        dispersion: { value: 0 },
+        retroreflectivity: { value: 0 },
+        iridescence: { value: 0 },
+        iridescenceMap: { value: null },
+        iridescenceMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        iridescenceIOR: { value: 1.3 },
+        iridescenceThicknessMinimum: { value: 100 },
+        iridescenceThicknessMaximum: { value: 400 },
+        iridescenceThicknessMap: { value: null },
+        iridescenceThicknessMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        sheen: { value: 0 },
+        sheenColor: { value: /* @__PURE__ */ new Color(0) },
+        sheenColorMap: { value: null },
+        sheenColorMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        sheenRoughness: { value: 1 },
+        sheenRoughnessMap: { value: null },
+        sheenRoughnessMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        transmission: { value: 0 },
+        transmissionMap: { value: null },
+        transmissionMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        transmissionSamplerSize: { value: /* @__PURE__ */ new Vector2() },
+        transmissionSamplerMap: { value: null },
+        thickness: { value: 0 },
+        thicknessMap: { value: null },
+        thicknessMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        attenuationDistance: { value: 0 },
+        attenuationColor: { value: /* @__PURE__ */ new Color(0) },
+        specularColor: { value: /* @__PURE__ */ new Color(1, 1, 1) },
+        specularColorMap: { value: null },
+        specularColorMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        specularIntensity: { value: 1 },
+        specularIntensityMap: { value: null },
+        specularIntensityMapTransform: { value: /* @__PURE__ */ new Matrix3() },
+        anisotropyVector: { value: /* @__PURE__ */ new Vector2() },
+        anisotropyMap: { value: null },
+        anisotropyMapTransform: { value: /* @__PURE__ */ new Matrix3() }
+      }
+    ]),
+    vertexShader: ShaderChunk.meshphysical_vert,
+    fragmentShader: ShaderChunk.meshphysical_frag
+  };
+  var _rgb = { r: 0, b: 0, g: 0 };
+  var _m1$12 = /* @__PURE__ */ new Matrix4();
+  var _m$1 = /* @__PURE__ */ new Matrix3();
+  _m$1.set(-1, 0, 0, 0, 1, 0, 0, 0, 1);
+  function WebGLBackground(renderer, environments, state, objects, alpha, premultipliedAlpha) {
+    const clearColor = new Color(0);
+    let clearAlpha = alpha === true ? 0 : 1;
+    let planeMesh;
+    let boxMesh;
+    let currentBackground = null;
+    let currentBackgroundVersion = 0;
+    let currentTonemapping = null;
+    function getBackground(scene) {
+      let background = scene.isScene === true ? scene.background : null;
+      if (background && background.isTexture) {
+        const usePMREM = scene.backgroundBlurriness > 0;
+        background = environments.get(background, usePMREM);
+      }
+      return background;
+    }
+    function render(scene) {
+      let forceClear = false;
+      const background = getBackground(scene);
+      if (background === null) {
+        setClear(clearColor, clearAlpha);
+      } else if (background && background.isColor) {
+        setClear(background, 1);
+        forceClear = true;
+      }
+      const environmentBlendMode = renderer.xr.getEnvironmentBlendMode();
+      if (environmentBlendMode === "additive") {
+        state.buffers.color.setClear(0, 0, 0, 1, premultipliedAlpha);
+      } else if (environmentBlendMode === "alpha-blend") {
+        state.buffers.color.setClear(0, 0, 0, 0, premultipliedAlpha);
+      }
+      if (renderer.autoClear || forceClear) {
+        state.buffers.depth.setTest(true);
+        state.buffers.depth.setMask(true);
+        state.buffers.color.setMask(true);
+        renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
+      }
+    }
+    function addToRenderList(renderList, scene) {
+      const background = getBackground(scene);
+      if (background && background.isCubeTexture) {
+        if (boxMesh === void 0) {
+          boxMesh = new Mesh(
+            new BoxGeometry(1, 1, 1),
+            new ShaderMaterial({
+              name: "BackgroundCubeMaterial",
+              uniforms: cloneUniforms(ShaderLib.backgroundCube.uniforms),
+              vertexShader: ShaderLib.backgroundCube.vertexShader,
+              fragmentShader: ShaderLib.backgroundCube.fragmentShader,
+              side: BackSide,
+              depthTest: false,
+              depthWrite: false,
+              fog: false,
+              allowOverride: false
+            })
+          );
+          boxMesh.geometry.deleteAttribute("normal");
+          boxMesh.geometry.deleteAttribute("uv");
+          boxMesh.onBeforeRender = function(renderer2, scene2, camera) {
+            this.matrixWorld.copyPosition(camera.matrixWorld);
+          };
+          Object.defineProperty(boxMesh.material, "envMap", {
+            get: function() {
+              return this.uniforms.envMap.value;
+            }
+          });
+          objects.update(boxMesh);
+        }
+        boxMesh.material.uniforms.envMap.value = background;
+        boxMesh.material.uniforms.backgroundBlurriness.value = scene.backgroundBlurriness;
+        boxMesh.material.uniforms.backgroundIntensity.value = scene.backgroundIntensity;
+        boxMesh.material.uniforms.backgroundRotation.value.setFromMatrix4(_m1$12.makeRotationFromEuler(scene.backgroundRotation)).transpose();
+        if (background.isRenderTargetTexture === false) {
+          boxMesh.material.uniforms.backgroundRotation.value.premultiply(_m$1);
+        }
+        boxMesh.material.toneMapped = ColorManagement.getTransfer(background.colorSpace) !== SRGBTransfer;
+        if (currentBackground !== background || currentBackgroundVersion !== background.version || currentTonemapping !== renderer.toneMapping) {
+          boxMesh.material.needsUpdate = true;
+          currentBackground = background;
+          currentBackgroundVersion = background.version;
+          currentTonemapping = renderer.toneMapping;
+        }
+        boxMesh.layers.enableAll();
+        renderList.unshift(boxMesh, boxMesh.geometry, boxMesh.material, 0, 0, null);
+      } else if (background && background.isTexture) {
+        if (planeMesh === void 0) {
+          planeMesh = new Mesh(
+            new PlaneGeometry(2, 2),
+            new ShaderMaterial({
+              name: "BackgroundMaterial",
+              uniforms: cloneUniforms(ShaderLib.background.uniforms),
+              vertexShader: ShaderLib.background.vertexShader,
+              fragmentShader: ShaderLib.background.fragmentShader,
+              side: FrontSide,
+              depthTest: false,
+              depthWrite: false,
+              fog: false,
+              allowOverride: false
+            })
+          );
+          planeMesh.geometry.deleteAttribute("normal");
+          Object.defineProperty(planeMesh.material, "map", {
+            get: function() {
+              return this.uniforms.t2D.value;
+            }
+          });
+          objects.update(planeMesh);
+        }
+        planeMesh.material.uniforms.t2D.value = background;
+        planeMesh.material.uniforms.backgroundIntensity.value = scene.backgroundIntensity;
+        planeMesh.material.toneMapped = ColorManagement.getTransfer(background.colorSpace) !== SRGBTransfer;
+        if (background.matrixAutoUpdate === true) {
+          background.updateMatrix();
+        }
+        planeMesh.material.uniforms.uvTransform.value.copy(background.matrix);
+        if (currentBackground !== background || currentBackgroundVersion !== background.version || currentTonemapping !== renderer.toneMapping) {
+          planeMesh.material.needsUpdate = true;
+          currentBackground = background;
+          currentBackgroundVersion = background.version;
+          currentTonemapping = renderer.toneMapping;
+        }
+        planeMesh.layers.enableAll();
+        renderList.unshift(planeMesh, planeMesh.geometry, planeMesh.material, 0, 0, null);
+      }
+    }
+    function setClear(color, alpha2) {
+      color.getRGB(_rgb, getUnlitUniformColorSpace(renderer));
+      state.buffers.color.setClear(_rgb.r, _rgb.g, _rgb.b, alpha2, premultipliedAlpha);
+    }
+    function dispose() {
+      if (boxMesh !== void 0) {
+        boxMesh.geometry.dispose();
+        boxMesh.material.dispose();
+        boxMesh = void 0;
+      }
+      if (planeMesh !== void 0) {
+        planeMesh.geometry.dispose();
+        planeMesh.material.dispose();
+        planeMesh = void 0;
+      }
+    }
+    return {
+      getClearColor: function() {
+        return clearColor;
+      },
+      setClearColor: function(color, alpha2 = 1) {
+        clearColor.set(color);
+        clearAlpha = alpha2;
+        setClear(clearColor, clearAlpha);
+      },
+      getClearAlpha: function() {
+        return clearAlpha;
+      },
+      setClearAlpha: function(alpha2) {
+        clearAlpha = alpha2;
+        setClear(clearColor, clearAlpha);
+      },
+      render,
+      addToRenderList,
+      dispose
+    };
+  }
+  function WebGLBindingStates(gl, attributes) {
+    const maxVertexAttributes = gl.getParameter(gl.MAX_VERTEX_ATTRIBS);
+    const bindingStates = {};
+    const defaultState = createBindingState(null);
+    let currentState = defaultState;
+    let forceUpdate = false;
+    function setup(object, material, program, geometry, index) {
+      let updateBuffers = false;
+      const state = getBindingState(object, geometry, program, material);
+      if (currentState !== state) {
+        currentState = state;
+        bindVertexArrayObject(currentState.object);
+      }
+      updateBuffers = needsUpdate(object, geometry, program, index);
+      if (updateBuffers) saveCache(object, geometry, program, index);
+      if (index !== null) {
+        attributes.update(index, gl.ELEMENT_ARRAY_BUFFER);
+      }
+      if (updateBuffers || forceUpdate) {
+        forceUpdate = false;
+        setupVertexAttributes(object, material, program, geometry);
+        if (index !== null) {
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, attributes.get(index).buffer);
+        }
+      }
+    }
+    function createVertexArrayObject() {
+      return gl.createVertexArray();
+    }
+    function bindVertexArrayObject(vao) {
+      return gl.bindVertexArray(vao);
+    }
+    function deleteVertexArrayObject(vao) {
+      return gl.deleteVertexArray(vao);
+    }
+    function getBindingState(object, geometry, program, material) {
+      const wireframe = material.wireframe === true;
+      let objectMap = bindingStates[geometry.id];
+      if (objectMap === void 0) {
+        objectMap = {};
+        bindingStates[geometry.id] = objectMap;
+      }
+      const objectId = object.isInstancedMesh === true ? object.id : 0;
+      let programMap = objectMap[objectId];
+      if (programMap === void 0) {
+        programMap = {};
+        objectMap[objectId] = programMap;
+      }
+      let stateMap = programMap[program.id];
+      if (stateMap === void 0) {
+        stateMap = {};
+        programMap[program.id] = stateMap;
+      }
+      let state = stateMap[wireframe];
+      if (state === void 0) {
+        state = createBindingState(createVertexArrayObject());
+        stateMap[wireframe] = state;
+      }
+      return state;
+    }
+    function createBindingState(vao) {
+      const newAttributes = [];
+      const enabledAttributes = [];
+      const attributeDivisors = [];
+      for (let i = 0; i < maxVertexAttributes; i++) {
+        newAttributes[i] = 0;
+        enabledAttributes[i] = 0;
+        attributeDivisors[i] = 0;
+      }
+      return {
+        // for backward compatibility on non-VAO support browser
+        geometry: null,
+        program: null,
+        wireframe: false,
+        newAttributes,
+        enabledAttributes,
+        attributeDivisors,
+        object: vao,
+        attributes: {},
+        index: null
+      };
+    }
+    function needsUpdate(object, geometry, program, index) {
+      const cachedAttributes = currentState.attributes;
+      const geometryAttributes = geometry.attributes;
+      let attributesNum = 0;
+      const programAttributes = program.getAttributes();
+      for (const name in programAttributes) {
+        const programAttribute = programAttributes[name];
+        if (programAttribute.location >= 0) {
+          const cachedAttribute = cachedAttributes[name];
+          let geometryAttribute = geometryAttributes[name];
+          if (geometryAttribute === void 0) {
+            if (name === "instanceMatrix" && object.instanceMatrix) geometryAttribute = object.instanceMatrix;
+            if (name === "instanceColor" && object.instanceColor) geometryAttribute = object.instanceColor;
+          }
+          if (cachedAttribute === void 0) return true;
+          if (cachedAttribute.attribute !== geometryAttribute) return true;
+          if (geometryAttribute && cachedAttribute.data !== geometryAttribute.data) return true;
+          attributesNum++;
+        }
+      }
+      if (currentState.attributesNum !== attributesNum) return true;
+      if (currentState.index !== index) return true;
+      return false;
+    }
+    function saveCache(object, geometry, program, index) {
+      const cache = {};
+      const attributes2 = geometry.attributes;
+      let attributesNum = 0;
+      const programAttributes = program.getAttributes();
+      for (const name in programAttributes) {
+        const programAttribute = programAttributes[name];
+        if (programAttribute.location >= 0) {
+          let attribute = attributes2[name];
+          if (attribute === void 0) {
+            if (name === "instanceMatrix" && object.instanceMatrix) attribute = object.instanceMatrix;
+            if (name === "instanceColor" && object.instanceColor) attribute = object.instanceColor;
+          }
+          const data = {};
+          data.attribute = attribute;
+          if (attribute && attribute.data) {
+            data.data = attribute.data;
+          }
+          cache[name] = data;
+          attributesNum++;
+        }
+      }
+      currentState.attributes = cache;
+      currentState.attributesNum = attributesNum;
+      currentState.index = index;
+    }
+    function initAttributes() {
+      const newAttributes = currentState.newAttributes;
+      for (let i = 0, il = newAttributes.length; i < il; i++) {
+        newAttributes[i] = 0;
+      }
+    }
+    function enableAttribute(attribute) {
+      enableAttributeAndDivisor(attribute, 0);
+    }
+    function enableAttributeAndDivisor(attribute, meshPerAttribute) {
+      const newAttributes = currentState.newAttributes;
+      const enabledAttributes = currentState.enabledAttributes;
+      const attributeDivisors = currentState.attributeDivisors;
+      newAttributes[attribute] = 1;
+      if (enabledAttributes[attribute] === 0) {
+        gl.enableVertexAttribArray(attribute);
+        enabledAttributes[attribute] = 1;
+      }
+      if (attributeDivisors[attribute] !== meshPerAttribute) {
+        gl.vertexAttribDivisor(attribute, meshPerAttribute);
+        attributeDivisors[attribute] = meshPerAttribute;
+      }
+    }
+    function disableUnusedAttributes() {
+      const newAttributes = currentState.newAttributes;
+      const enabledAttributes = currentState.enabledAttributes;
+      for (let i = 0, il = enabledAttributes.length; i < il; i++) {
+        if (enabledAttributes[i] !== newAttributes[i]) {
+          gl.disableVertexAttribArray(i);
+          enabledAttributes[i] = 0;
+        }
+      }
+    }
+    function vertexAttribPointer(index, size, type, normalized, stride, offset, integer) {
+      if (integer === true) {
+        gl.vertexAttribIPointer(index, size, type, stride, offset);
+      } else {
+        gl.vertexAttribPointer(index, size, type, normalized, stride, offset);
+      }
+    }
+    function setupVertexAttributes(object, material, program, geometry) {
+      initAttributes();
+      const geometryAttributes = geometry.attributes;
+      const programAttributes = program.getAttributes();
+      const materialDefaultAttributeValues = material.defaultAttributeValues;
+      for (const name in programAttributes) {
+        const programAttribute = programAttributes[name];
+        if (programAttribute.location >= 0) {
+          let geometryAttribute = geometryAttributes[name];
+          if (geometryAttribute === void 0) {
+            if (name === "instanceMatrix" && object.instanceMatrix) geometryAttribute = object.instanceMatrix;
+            if (name === "instanceColor" && object.instanceColor) geometryAttribute = object.instanceColor;
+          }
+          if (geometryAttribute !== void 0) {
+            const normalized = geometryAttribute.normalized;
+            const size = geometryAttribute.itemSize;
+            const attribute = attributes.get(geometryAttribute);
+            if (attribute === void 0) continue;
+            const buffer = attribute.buffer;
+            const type = attribute.type;
+            const bytesPerElement = attribute.bytesPerElement;
+            const integer = type === gl.INT || type === gl.UNSIGNED_INT || geometryAttribute.gpuType === IntType;
+            if (geometryAttribute.isInterleavedBufferAttribute) {
+              const data = geometryAttribute.data;
+              const stride = data.isInterleavedBuffer === true ? data.stride : data.itemSize;
+              const offset = geometryAttribute.offset;
+              if (data.isInstancedInterleavedBuffer || data.isInstancedBufferAttribute) {
+                for (let i = 0; i < programAttribute.locationSize; i++) {
+                  enableAttributeAndDivisor(programAttribute.location + i, data.meshPerAttribute);
+                }
+                if (object.isInstancedMesh !== true && geometry._maxInstanceCount === void 0) {
+                  geometry._maxInstanceCount = data.meshPerAttribute * data.count;
+                }
+              } else {
+                for (let i = 0; i < programAttribute.locationSize; i++) {
+                  enableAttribute(programAttribute.location + i);
+                }
+              }
+              gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+              for (let i = 0; i < programAttribute.locationSize; i++) {
+                vertexAttribPointer(
+                  programAttribute.location + i,
+                  size / programAttribute.locationSize,
+                  type,
+                  normalized,
+                  stride * bytesPerElement,
+                  (offset + size / programAttribute.locationSize * i) * bytesPerElement,
+                  integer
+                );
+              }
+            } else {
+              if (geometryAttribute.isInstancedBufferAttribute) {
+                for (let i = 0; i < programAttribute.locationSize; i++) {
+                  enableAttributeAndDivisor(programAttribute.location + i, geometryAttribute.meshPerAttribute);
+                }
+                if (object.isInstancedMesh !== true && geometry._maxInstanceCount === void 0) {
+                  geometry._maxInstanceCount = geometryAttribute.meshPerAttribute * geometryAttribute.count;
+                }
+              } else {
+                for (let i = 0; i < programAttribute.locationSize; i++) {
+                  enableAttribute(programAttribute.location + i);
+                }
+              }
+              gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+              for (let i = 0; i < programAttribute.locationSize; i++) {
+                vertexAttribPointer(
+                  programAttribute.location + i,
+                  size / programAttribute.locationSize,
+                  type,
+                  normalized,
+                  size * bytesPerElement,
+                  size / programAttribute.locationSize * i * bytesPerElement,
+                  integer
+                );
+              }
+            }
+          } else if (materialDefaultAttributeValues !== void 0) {
+            const value = materialDefaultAttributeValues[name];
+            if (value !== void 0) {
+              switch (value.length) {
+                case 2:
+                  gl.vertexAttrib2fv(programAttribute.location, value);
+                  break;
+                case 3:
+                  gl.vertexAttrib3fv(programAttribute.location, value);
+                  break;
+                case 4:
+                  gl.vertexAttrib4fv(programAttribute.location, value);
+                  break;
+                default:
+                  gl.vertexAttrib1fv(programAttribute.location, value);
+              }
+            }
+          }
+        }
+      }
+      disableUnusedAttributes();
+    }
+    function dispose() {
+      reset();
+      for (const geometryId in bindingStates) {
+        const objectMap = bindingStates[geometryId];
+        for (const objectId in objectMap) {
+          const programMap = objectMap[objectId];
+          for (const programId in programMap) {
+            const stateMap = programMap[programId];
+            for (const wireframe in stateMap) {
+              deleteVertexArrayObject(stateMap[wireframe].object);
+              delete stateMap[wireframe];
+            }
+            delete programMap[programId];
+          }
+        }
+        delete bindingStates[geometryId];
+      }
+    }
+    function releaseStatesOfGeometry(geometry) {
+      if (bindingStates[geometry.id] === void 0) return;
+      const objectMap = bindingStates[geometry.id];
+      for (const objectId in objectMap) {
+        const programMap = objectMap[objectId];
+        for (const programId in programMap) {
+          const stateMap = programMap[programId];
+          for (const wireframe in stateMap) {
+            deleteVertexArrayObject(stateMap[wireframe].object);
+            delete stateMap[wireframe];
+          }
+          delete programMap[programId];
+        }
+      }
+      delete bindingStates[geometry.id];
+    }
+    function releaseStatesOfProgram(program) {
+      for (const geometryId in bindingStates) {
+        const objectMap = bindingStates[geometryId];
+        for (const objectId in objectMap) {
+          const programMap = objectMap[objectId];
+          if (programMap[program.id] === void 0) continue;
+          const stateMap = programMap[program.id];
+          for (const wireframe in stateMap) {
+            deleteVertexArrayObject(stateMap[wireframe].object);
+            delete stateMap[wireframe];
+          }
+          delete programMap[program.id];
+        }
+      }
+    }
+    function releaseStatesOfObject(object) {
+      for (const geometryId in bindingStates) {
+        const objectMap = bindingStates[geometryId];
+        const objectId = object.isInstancedMesh === true ? object.id : 0;
+        const programMap = objectMap[objectId];
+        if (programMap === void 0) continue;
+        for (const programId in programMap) {
+          const stateMap = programMap[programId];
+          for (const wireframe in stateMap) {
+            deleteVertexArrayObject(stateMap[wireframe].object);
+            delete stateMap[wireframe];
+          }
+          delete programMap[programId];
+        }
+        delete objectMap[objectId];
+        if (Object.keys(objectMap).length === 0) {
+          delete bindingStates[geometryId];
+        }
+      }
+    }
+    function reset() {
+      resetDefaultState();
+      forceUpdate = true;
+      if (currentState === defaultState) return;
+      currentState = defaultState;
+      bindVertexArrayObject(currentState.object);
+    }
+    function resetDefaultState() {
+      defaultState.geometry = null;
+      defaultState.program = null;
+      defaultState.wireframe = false;
+    }
+    return {
+      setup,
+      reset,
+      resetDefaultState,
+      dispose,
+      releaseStatesOfGeometry,
+      releaseStatesOfObject,
+      releaseStatesOfProgram,
+      initAttributes,
+      enableAttribute,
+      disableUnusedAttributes
+    };
+  }
+  function WebGLBufferRenderer(gl, extensions, info) {
+    let mode;
+    function setMode(value) {
+      mode = value;
+    }
+    function render(start, count) {
+      gl.drawArrays(mode, start, count);
+      info.update(count, mode, 1);
+    }
+    function renderInstances(start, count, primcount) {
+      if (primcount === 0) return;
+      gl.drawArraysInstanced(mode, start, count, primcount);
+      info.update(count, mode, primcount);
+    }
+    function renderMultiDraw(starts, counts, drawCount) {
+      if (drawCount === 0) return;
+      const extension = extensions.get("WEBGL_multi_draw");
+      extension.multiDrawArraysWEBGL(mode, starts, 0, counts, 0, drawCount);
+      let elementCount = 0;
+      for (let i = 0; i < drawCount; i++) {
+        elementCount += counts[i];
+      }
+      info.update(elementCount, mode, 1);
+    }
+    this.setMode = setMode;
+    this.render = render;
+    this.renderInstances = renderInstances;
+    this.renderMultiDraw = renderMultiDraw;
+  }
+  function WebGLCapabilities(gl, extensions, parameters, utils) {
+    let maxAnisotropy;
+    function getMaxAnisotropy() {
+      if (maxAnisotropy !== void 0) return maxAnisotropy;
+      if (extensions.has("EXT_texture_filter_anisotropic") === true) {
+        const extension = extensions.get("EXT_texture_filter_anisotropic");
+        maxAnisotropy = gl.getParameter(extension.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+      } else {
+        maxAnisotropy = 0;
+      }
+      return maxAnisotropy;
+    }
+    function textureFormatReadable(textureFormat) {
+      if (textureFormat !== RGBAFormat && utils.convert(textureFormat) !== gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT)) {
+        return false;
+      }
+      return true;
+    }
+    function textureTypeReadable(textureType) {
+      const halfFloatSupportedByExt = textureType === HalfFloatType && (extensions.has("EXT_color_buffer_half_float") || extensions.has("EXT_color_buffer_float"));
+      if (textureType !== UnsignedByteType && textureType !== FloatType && !halfFloatSupportedByExt && utils.convert(textureType) !== gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE)) {
+        return false;
+      }
+      return true;
+    }
+    function getMaxPrecision(precision2) {
+      if (precision2 === "highp") {
+        if (gl.getShaderPrecisionFormat(gl.VERTEX_SHADER, gl.HIGH_FLOAT).precision > 0 && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision > 0) {
+          return "highp";
+        }
+        precision2 = "mediump";
+      }
+      if (precision2 === "mediump") {
+        if (gl.getShaderPrecisionFormat(gl.VERTEX_SHADER, gl.MEDIUM_FLOAT).precision > 0 && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.MEDIUM_FLOAT).precision > 0) {
+          return "mediump";
+        }
+      }
+      return "lowp";
+    }
+    let precision = parameters.precision !== void 0 ? parameters.precision : "highp";
+    const maxPrecision = getMaxPrecision(precision);
+    if (maxPrecision !== precision) {
+      warn("WebGLRenderer:", precision, "not supported, using", maxPrecision, "instead.");
+      precision = maxPrecision;
+    }
+    const reversedDepthBuffer = parameters.reversedDepthBuffer === true && extensions.has("EXT_clip_control");
+    const logarithmicDepthBuffer = parameters.logarithmicDepthBuffer === true && reversedDepthBuffer === false;
+    if (parameters.reversedDepthBuffer === true && reversedDepthBuffer === false) {
+      warn("WebGLRenderer: Unable to use reversed depth buffer due to missing EXT_clip_control extension. Fallback to default depth buffer.");
+    }
+    if (parameters.logarithmicDepthBuffer === true && reversedDepthBuffer === true) {
+      warn("WebGLRenderer: Logarithmic depth buffer is ignored when reversed depth buffer is enabled.");
+    }
+    const maxTextures = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS);
+    const maxVertexTextures = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS);
+    const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const maxCubemapSize = gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE);
+    const maxAttributes = gl.getParameter(gl.MAX_VERTEX_ATTRIBS);
+    const maxVertexUniforms = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
+    const maxVaryings = gl.getParameter(gl.MAX_VARYING_VECTORS);
+    const maxFragmentUniforms = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
+    const maxSamples = gl.getParameter(gl.MAX_SAMPLES);
+    const samples = gl.getParameter(gl.SAMPLES);
+    return {
+      isWebGL2: true,
+      // keeping this for backwards compatibility
+      getMaxAnisotropy,
+      getMaxPrecision,
+      textureFormatReadable,
+      textureTypeReadable,
+      precision,
+      logarithmicDepthBuffer,
+      reversedDepthBuffer,
+      maxTextures,
+      maxVertexTextures,
+      maxTextureSize,
+      maxCubemapSize,
+      maxAttributes,
+      maxVertexUniforms,
+      maxVaryings,
+      maxFragmentUniforms,
+      maxSamples,
+      samples
+    };
+  }
+  function WebGLClipping(properties) {
+    const scope = this;
+    let globalState = null, numGlobalPlanes = 0, localClippingEnabled = false, renderingShadows = false;
+    const plane = new Plane(), viewNormalMatrix = new Matrix3(), uniform = { value: null, needsUpdate: false };
+    this.uniform = uniform;
+    this.numPlanes = 0;
+    this.numIntersection = 0;
+    this.init = function(planes, enableLocalClipping) {
+      const enabled = planes.length !== 0 || enableLocalClipping || // enable state of previous frame - the clipping code has to
+      // run another frame in order to reset the state:
+      numGlobalPlanes !== 0 || localClippingEnabled;
+      localClippingEnabled = enableLocalClipping;
+      numGlobalPlanes = planes.length;
+      return enabled;
+    };
+    this.beginShadows = function() {
+      renderingShadows = true;
+      projectPlanes(null);
+    };
+    this.endShadows = function() {
+      renderingShadows = false;
+    };
+    this.setGlobalState = function(planes, camera) {
+      globalState = projectPlanes(planes, camera, 0);
+    };
+    this.setState = function(material, camera, useCache) {
+      const planes = material.clippingPlanes, clipIntersection = material.clipIntersection, clipShadows = material.clipShadows;
+      const materialProperties = properties.get(material);
+      if (!localClippingEnabled || planes === null || planes.length === 0 || renderingShadows && !clipShadows) {
+        if (renderingShadows) {
+          projectPlanes(null);
+        } else {
+          resetGlobalState();
+        }
+      } else {
+        const nGlobal = renderingShadows ? 0 : numGlobalPlanes, lGlobal = nGlobal * 4;
+        let dstArray = materialProperties.clippingState || null;
+        uniform.value = dstArray;
+        dstArray = projectPlanes(planes, camera, lGlobal, useCache);
+        for (let i = 0; i !== lGlobal; ++i) {
+          dstArray[i] = globalState[i];
+        }
+        materialProperties.clippingState = dstArray;
+        this.numIntersection = clipIntersection ? this.numPlanes : 0;
+        this.numPlanes += nGlobal;
+      }
+    };
+    function resetGlobalState() {
+      if (uniform.value !== globalState) {
+        uniform.value = globalState;
+        uniform.needsUpdate = numGlobalPlanes > 0;
+      }
+      scope.numPlanes = numGlobalPlanes;
+      scope.numIntersection = 0;
+    }
+    function projectPlanes(planes, camera, dstOffset, skipTransform) {
+      const nPlanes = planes !== null ? planes.length : 0;
+      let dstArray = null;
+      if (nPlanes !== 0) {
+        dstArray = uniform.value;
+        if (skipTransform !== true || dstArray === null) {
+          const flatSize = dstOffset + nPlanes * 4, viewMatrix = camera.matrixWorldInverse;
+          viewNormalMatrix.getNormalMatrix(viewMatrix);
+          if (dstArray === null || dstArray.length < flatSize) {
+            dstArray = new Float32Array(flatSize);
+          }
+          for (let i = 0, i4 = dstOffset; i !== nPlanes; ++i, i4 += 4) {
+            plane.copy(planes[i]).applyMatrix4(viewMatrix, viewNormalMatrix);
+            plane.normal.toArray(dstArray, i4);
+            dstArray[i4 + 3] = plane.constant;
+          }
+        }
+        uniform.value = dstArray;
+        uniform.needsUpdate = true;
+      }
+      scope.numPlanes = nPlanes;
+      scope.numIntersection = 0;
+      return dstArray;
+    }
+  }
+  var WebGLCubeRenderTarget = class extends WebGLRenderTarget {
+    /**
+     * Constructs a new cube render target.
+     *
+     * @param {number} [size=1] - The size of the render target.
+     * @param {RenderTarget~Options} [options] - The configuration object.
+     */
+    constructor(size = 1, options = {}) {
+      super(size, size, options);
+      this.isWebGLCubeRenderTarget = true;
+      const image = { width: size, height: size, depth: 1 };
+      const images = [image, image, image, image, image, image];
+      this.texture = new CubeTexture(images);
+      this._setTextureOptions(options);
+      this.texture.isRenderTargetTexture = true;
+    }
+    /**
+     * Converts the given equirectangular texture to a cube map.
+     *
+     * @param {WebGLRenderer} renderer - The renderer.
+     * @param {Texture} texture - The equirectangular texture.
+     * @return {WebGLCubeRenderTarget} A reference to this cube render target.
+     */
+    fromEquirectangularTexture(renderer, texture) {
+      this.texture.type = texture.type;
+      this.texture.colorSpace = texture.colorSpace;
+      this.texture.generateMipmaps = texture.generateMipmaps;
+      this.texture.minFilter = texture.minFilter;
+      this.texture.magFilter = texture.magFilter;
+      const shader = {
+        uniforms: {
+          tEquirect: { value: null }
+        },
+        vertexShader: (
+          /* glsl */
+          `
+
+				varying vec3 vWorldDirection;
+
+				vec3 transformDirection( in vec3 dir, in mat4 matrix ) {
+
+					return normalize( ( matrix * vec4( dir, 0.0 ) ).xyz );
+
+				}
+
+				void main() {
+
+					vWorldDirection = transformDirection( position, modelMatrix );
+
+					#include <begin_vertex>
+					#include <project_vertex>
+
+				}
+			`
+        ),
+        fragmentShader: (
+          /* glsl */
+          `
+
+				uniform sampler2D tEquirect;
+
+				varying vec3 vWorldDirection;
+
+				#include <common>
+
+				void main() {
+
+					vec3 direction = normalize( vWorldDirection );
+
+					vec2 sampleUV = equirectUv( direction );
+
+					gl_FragColor = texture2D( tEquirect, sampleUV );
+
+				}
+			`
+        )
+      };
+      const geometry = new BoxGeometry(5, 5, 5);
+      const material = new ShaderMaterial({
+        name: "CubemapFromEquirect",
+        uniforms: cloneUniforms(shader.uniforms),
+        vertexShader: shader.vertexShader,
+        fragmentShader: shader.fragmentShader,
+        side: BackSide,
+        blending: NoBlending
+      });
+      material.uniforms.tEquirect.value = texture;
+      const mesh = new Mesh(geometry, material);
+      const currentMinFilter = texture.minFilter;
+      if (texture.minFilter === LinearMipmapLinearFilter) texture.minFilter = LinearFilter;
+      const camera = new CubeCamera(1, 10, this);
+      camera.update(renderer, mesh);
+      texture.minFilter = currentMinFilter;
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      return this;
+    }
+    /**
+     * Clears this cube render target.
+     *
+     * @param {WebGLRenderer} renderer - The renderer.
+     * @param {boolean} [color=true] - Whether the color buffer should be cleared or not.
+     * @param {boolean} [depth=true] - Whether the depth buffer should be cleared or not.
+     * @param {boolean} [stencil=true] - Whether the stencil buffer should be cleared or not.
+     */
+    clear(renderer, color = true, depth = true, stencil = true) {
+      const currentRenderTarget = renderer.getRenderTarget();
+      for (let i = 0; i < 6; i++) {
+        renderer.setRenderTarget(this, i);
+        renderer.clear(color, depth, stencil);
+      }
+      renderer.setRenderTarget(currentRenderTarget);
+    }
+  };
+  var MIN_SIZE = 256;
+  var LOD_MIN = 3;
+  var BLUR_SAMPLES = 20;
+  var GGX_SAMPLES = 256;
+  var INTEGRATION_SIZE = 16;
+  var INTEGRATION_LEVELS = 3;
+  var _origin = /* @__PURE__ */ new Vector3();
+  var _clearColor = /* @__PURE__ */ new Color();
+  var PMREMGenerator = class _PMREMGenerator {
+    /**
+     * Constructs a new PMREM generator.
+     *
+     * @param {WebGLRenderer} renderer - The renderer.
+     */
+    constructor(renderer) {
+      this._renderer = renderer;
+      this._cubeSize = 0;
+      this._sourceTarget = null;
+      this._cubeCamera = new CubeCamera(1, 10, null);
+      this._boxMesh = new Mesh(new BoxGeometry(5, 5, 5), null);
+      this._cubemapMaterial = null;
+      this._equirectMaterial = null;
+      this._blurMaterial = null;
+      this._ggxMaterial = null;
+      this._integrationMaterial = null;
+    }
+    /**
+     * Generates a PMREM from a scene, optionally applying a Gaussian blur before
+     * GGX filtering.
+     *
+     * @param {Scene} scene - The scene to be captured.
+     * @param {number} [sigma=0] - The blur radius in radians.
+     * @param {number} [near=0.1] - The near plane distance.
+     * @param {number} [far=100] - The far plane distance.
+     * @param {Object} [options={}] - The configuration options.
+     * @param {number} [options.size=256] - The texture size of the PMREM, rounded down to a power of two and at least 256.
+     * @param {Vector3} [options.position=origin] - The position of the internal cube camera that renders the scene.
+     * @return {WebGLCubeRenderTarget} The resulting PMREM.
+     */
+    fromScene(scene, sigma = 0, near = 0.1, far = 100, options = {}) {
+      const {
+        size = 256,
+        position = _origin
+      } = options;
+      const renderer = this._renderer;
+      this._setSize(size);
+      const pmremTarget = this._allocateTarget();
+      const sourceTarget = this._getSourceTarget(true);
+      if (sigma > 0) {
+        sourceTarget.texture.mipmapsAutoUpdate = false;
+      }
+      const autoClear = renderer.autoClear;
+      const autoClearColor = renderer.autoClearColor;
+      const autoClearDepth = renderer.autoClearDepth;
+      const autoClearStencil = renderer.autoClearStencil;
+      const background = scene.background;
+      renderer.autoClear = true;
+      renderer.autoClearColor = true;
+      renderer.autoClearDepth = true;
+      renderer.autoClearStencil = true;
+      if (background === null) scene.background = renderer.getClearColor(_clearColor);
+      const cubeCamera = new CubeCamera(near, far, sourceTarget);
+      cubeCamera.position.copy(position);
+      cubeCamera.update(renderer, scene);
+      renderer.autoClear = autoClear;
+      renderer.autoClearColor = autoClearColor;
+      renderer.autoClearDepth = autoClearDepth;
+      renderer.autoClearStencil = autoClearStencil;
+      scene.background = background;
+      if (sigma > 0) {
+        sourceTarget.texture.mipmapsAutoUpdate = true;
+        this._blur(pmremTarget, sigma);
+      }
+      this._applyPMREM(pmremTarget);
+      return pmremTarget;
+    }
+    /**
+     * Generates a PMREM from an LDR or HDR equirectangular texture. The cube face
+     * size is one quarter of the image width, rounded down to a power of two and
+     * at least 256.
+     *
+     * @param {Texture} equirectangular - The equirectangular texture to be converted.
+     * @param {?WebGLCubeRenderTarget} [renderTarget=null] - The render target to use.
+     * @return {WebGLCubeRenderTarget} The resulting PMREM.
+     */
+    fromEquirectangular(equirectangular, renderTarget = null) {
+      return this._fromTexture(equirectangular, renderTarget);
+    }
+    /**
+     * Generates a PMREM from an LDR or HDR cubemap. The cube face size matches
+     * the input, rounded down to a power of two and at least 256.
+     *
+     * @param {Texture} cubemap - The cubemap texture to be converted.
+     * @param {?WebGLCubeRenderTarget} [renderTarget=null] - The render target to use.
+     * @return {WebGLCubeRenderTarget} The resulting PMREM.
+     */
+    fromCubemap(cubemap, renderTarget = null) {
+      return this._fromTexture(cubemap, renderTarget);
+    }
+    /**
+     * Pre-compiles the cubemap shader. You can get faster start-up by invoking this method during
+     * your texture's network fetch for increased concurrency.
+     */
+    compileCubemapShader() {
+      if (this._cubemapMaterial === null) {
+        this._cubemapMaterial = _getCubemapMaterial();
+        this._compileMaterial(this._cubemapMaterial);
+      }
+    }
+    /**
+     * Pre-compiles the equirectangular shader. You can get faster start-up by invoking this method during
+     * your texture's network fetch for increased concurrency.
+     */
+    compileEquirectangularShader() {
+      if (this._equirectMaterial === null) {
+        this._equirectMaterial = _getEquirectMaterial();
+        this._compileMaterial(this._equirectMaterial);
+      }
+    }
+    /**
+     * Disposes of the PMREMGenerator's internal memory. The PMREMs it returned
