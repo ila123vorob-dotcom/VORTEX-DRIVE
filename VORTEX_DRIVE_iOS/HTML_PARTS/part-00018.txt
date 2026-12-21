@@ -1,0 +1,1000 @@
+     * @param {number} [anisotropy=Texture.DEFAULT_ANISOTROPY] - The anisotropy value.
+     * @param {string} [colorSpace=NoColorSpace] - The color space.
+     */
+    constructor(data = null, width = 1, height = 1, format, type, mapping, wrapS, wrapT, magFilter = NearestFilter, minFilter = NearestFilter, anisotropy, colorSpace) {
+      super(null, mapping, wrapS, wrapT, magFilter, minFilter, format, type, anisotropy, colorSpace);
+      this.isDataTexture = true;
+      this.image = { data, width, height };
+      this.generateMipmaps = false;
+      this.flipY = false;
+      this.unpackAlignment = 1;
+    }
+  };
+  var _offsetMatrix = /* @__PURE__ */ new Matrix4();
+  var _identityMatrix = /* @__PURE__ */ new Matrix4();
+  var Skeleton = class _Skeleton {
+    /**
+     * Constructs a new skeleton.
+     *
+     * @param {Array<Bone>} [bones] - An array of bones.
+     * @param {Array<Matrix4>} [boneInverses] - An array of bone inverse matrices.
+     * If not provided, these matrices will be computed automatically via {@link Skeleton#calculateInverses}.
+     */
+    constructor(bones = [], boneInverses = []) {
+      this.uuid = generateUUID();
+      this.bones = bones.slice(0);
+      this.boneInverses = boneInverses;
+      this.boneMatrices = null;
+      this.previousBoneMatrices = null;
+      this.boneTexture = null;
+      this.previousBoneTexture = null;
+      this.init();
+    }
+    /**
+     * Initializes the skeleton. This method gets automatically called by the constructor
+     * but depending on how the skeleton is created it might be necessary to call this method
+     * manually.
+     */
+    init() {
+      const bones = this.bones;
+      const boneInverses = this.boneInverses;
+      this.boneMatrices = new Float32Array(bones.length * 16);
+      if (boneInverses.length === 0) {
+        this.calculateInverses();
+      } else {
+        if (bones.length !== boneInverses.length) {
+          warn("Skeleton: Number of inverse bone matrices does not match amount of bones.");
+          this.boneInverses = [];
+          for (let i = 0, il = this.bones.length; i < il; i++) {
+            this.boneInverses.push(new Matrix4());
+          }
+        }
+      }
+    }
+    /**
+     * Computes the bone inverse matrices. This method resets {@link Skeleton#boneInverses}
+     * and fills it with new matrices.
+     */
+    calculateInverses() {
+      this.boneInverses.length = 0;
+      for (let i = 0, il = this.bones.length; i < il; i++) {
+        const inverse = new Matrix4();
+        if (this.bones[i]) {
+          inverse.copy(this.bones[i].matrixWorld).invert();
+        }
+        this.boneInverses.push(inverse);
+      }
+    }
+    /**
+     * Resets the skeleton to the base pose.
+     */
+    pose() {
+      for (let i = 0, il = this.bones.length; i < il; i++) {
+        const bone = this.bones[i];
+        if (bone) {
+          bone.matrixWorld.copy(this.boneInverses[i]).invert();
+        }
+      }
+      for (let i = 0, il = this.bones.length; i < il; i++) {
+        const bone = this.bones[i];
+        if (bone) {
+          if (bone.parent && bone.parent.isBone) {
+            bone.matrix.copy(bone.parent.matrixWorld).invert();
+            bone.matrix.multiply(bone.matrixWorld);
+          } else {
+            bone.matrix.copy(bone.matrixWorld);
+          }
+          bone.matrix.decompose(bone.position, bone.quaternion, bone.scale);
+        }
+      }
+    }
+    /**
+     * Resets the skeleton to the base pose.
+     */
+    update() {
+      const bones = this.bones;
+      const boneInverses = this.boneInverses;
+      const boneMatrices = this.boneMatrices;
+      const boneTexture = this.boneTexture;
+      for (let i = 0, il = bones.length; i < il; i++) {
+        const matrix = bones[i] ? bones[i].matrixWorld : _identityMatrix;
+        _offsetMatrix.multiplyMatrices(matrix, boneInverses[i]);
+        _offsetMatrix.toArray(boneMatrices, i * 16);
+      }
+      if (boneTexture !== null) {
+        boneTexture.needsUpdate = true;
+      }
+    }
+    /**
+     * Returns a new skeleton with copied values from this instance.
+     *
+     * @return {Skeleton} A clone of this instance.
+     */
+    clone() {
+      return new _Skeleton(this.bones, this.boneInverses);
+    }
+    /**
+     * Computes a data texture for passing bone data to the vertex shader.
+     *
+     * @return {Skeleton} A reference of this instance.
+     */
+    computeBoneTexture() {
+      let size = Math.sqrt(this.bones.length * 4);
+      size = Math.ceil(size / 4) * 4;
+      size = Math.max(size, 4);
+      const boneMatrices = new Float32Array(size * size * 4);
+      boneMatrices.set(this.boneMatrices);
+      const boneTexture = new DataTexture(boneMatrices, size, size, RGBAFormat, FloatType);
+      boneTexture.needsUpdate = true;
+      this.boneMatrices = boneMatrices;
+      this.boneTexture = boneTexture;
+      return this;
+    }
+    /**
+     * Searches through the skeleton's bone array and returns the first with a
+     * matching name.
+     *
+     * @param {string} name - The name of the bone.
+     * @return {Bone|undefined} The found bone. `undefined` if no bone has been found.
+     */
+    getBoneByName(name) {
+      for (let i = 0, il = this.bones.length; i < il; i++) {
+        const bone = this.bones[i];
+        if (bone.name === name) {
+          return bone;
+        }
+      }
+      return void 0;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      if (this.boneTexture !== null) {
+        this.boneTexture.dispose();
+        this.boneTexture = null;
+      }
+      if (this.previousBoneTexture !== null) {
+        this.previousBoneTexture.dispose();
+        this.previousBoneTexture = null;
+      }
+    }
+    /**
+     * Setups the skeleton by the given JSON and bones.
+     *
+     * @param {Object} json - The skeleton as serialized JSON.
+     * @param {Object<string, Bone>} bones - An array of bones.
+     * @return {Skeleton} A reference of this instance.
+     */
+    fromJSON(json, bones) {
+      this.uuid = json.uuid;
+      for (let i = 0, l = json.bones.length; i < l; i++) {
+        const uuid = json.bones[i];
+        let bone = bones[uuid];
+        if (bone === void 0) {
+          warn("Skeleton: No bone found with UUID:", uuid);
+          bone = new Bone();
+        }
+        this.bones.push(bone);
+        this.boneInverses.push(new Matrix4().fromArray(json.boneInverses[i]));
+      }
+      this.init();
+      return this;
+    }
+    /**
+     * Serializes the skeleton into JSON.
+     *
+     * @return {Object} A JSON object representing the serialized skeleton.
+     * @see {@link ObjectLoader#parse}
+     */
+    toJSON() {
+      const data = {
+        metadata: {
+          version: 4.7,
+          type: "Skeleton",
+          generator: "Skeleton.toJSON"
+        },
+        bones: [],
+        boneInverses: []
+      };
+      data.uuid = this.uuid;
+      const bones = this.bones;
+      const boneInverses = this.boneInverses;
+      for (let i = 0, l = bones.length; i < l; i++) {
+        const bone = bones[i];
+        data.bones.push(bone.uuid);
+        const boneInverse = boneInverses[i];
+        data.boneInverses.push(boneInverse.toArray());
+      }
+      return data;
+    }
+  };
+  var InstancedBufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new instanced buffer attribute.
+     *
+     * @param {TypedArray} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     * @param {number} [meshPerAttribute=1] - How often a value of this buffer attribute should be repeated.
+     */
+    constructor(array, itemSize, normalized, meshPerAttribute = 1) {
+      super(array, itemSize, normalized);
+      this.isInstancedBufferAttribute = true;
+      this.meshPerAttribute = meshPerAttribute;
+    }
+    copy(source) {
+      super.copy(source);
+      this.meshPerAttribute = source.meshPerAttribute;
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.meshPerAttribute = this.meshPerAttribute;
+      data.isInstancedBufferAttribute = true;
+      return data;
+    }
+  };
+  var _instanceLocalMatrix = /* @__PURE__ */ new Matrix4();
+  var _instanceWorldMatrix = /* @__PURE__ */ new Matrix4();
+  var _instanceIntersects = [];
+  var _box3 = /* @__PURE__ */ new Box3();
+  var _identity = /* @__PURE__ */ new Matrix4();
+  var _mesh$1 = /* @__PURE__ */ new Mesh();
+  var _sphere$4 = /* @__PURE__ */ new Sphere();
+  var InstancedMesh = class extends Mesh {
+    /**
+     * Constructs a new instanced mesh.
+     *
+     * @param {BufferGeometry} [geometry] - The mesh geometry.
+     * @param {Material|Array<Material>} [material] - The mesh material.
+     * @param {number} count - The number of instances.
+     */
+    constructor(geometry, material, count) {
+      super(geometry, material);
+      this.isInstancedMesh = true;
+      this.instanceMatrix = new InstancedBufferAttribute(new Float32Array(count * 16), 16);
+      this.instanceColor = null;
+      this.morphTexture = null;
+      this.count = count;
+      this.boundingBox = null;
+      this.boundingSphere = null;
+      for (let i = 0; i < count; i++) {
+        this.setMatrixAt(i, _identity);
+      }
+    }
+    /**
+     * Computes the bounding box of the instanced mesh, and updates {@link InstancedMesh#boundingBox}.
+     * The bounding box is not automatically computed by the engine; this method must be called by your app.
+     * You may need to recompute the bounding box if an instance is transformed via {@link InstancedMesh#setMatrixAt}.
+     */
+    computeBoundingBox() {
+      const geometry = this.geometry;
+      const count = this.count;
+      if (this.boundingBox === null) {
+        this.boundingBox = new Box3();
+      }
+      if (geometry.boundingBox === null) {
+        geometry.computeBoundingBox();
+      }
+      this.boundingBox.makeEmpty();
+      for (let i = 0; i < count; i++) {
+        this.getMatrixAt(i, _instanceLocalMatrix);
+        _box3.copy(geometry.boundingBox).applyMatrix4(_instanceLocalMatrix);
+        this.boundingBox.union(_box3);
+      }
+    }
+    /**
+     * Computes the bounding sphere of the instanced mesh, and updates {@link InstancedMesh#boundingSphere}
+     * The engine automatically computes the bounding sphere when it is needed, e.g., for ray casting or view frustum culling.
+     * You may need to recompute the bounding sphere if an instance is transformed via {@link InstancedMesh#setMatrixAt}.
+     */
+    computeBoundingSphere() {
+      const geometry = this.geometry;
+      const count = this.count;
+      if (this.boundingSphere === null) {
+        this.boundingSphere = new Sphere();
+      }
+      if (geometry.boundingSphere === null) {
+        geometry.computeBoundingSphere();
+      }
+      this.boundingSphere.makeEmpty();
+      for (let i = 0; i < count; i++) {
+        this.getMatrixAt(i, _instanceLocalMatrix);
+        _sphere$4.copy(geometry.boundingSphere).applyMatrix4(_instanceLocalMatrix);
+        this.boundingSphere.union(_sphere$4);
+      }
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.instanceMatrix.copy(source.instanceMatrix);
+      this.morphTexture = source.morphTexture !== null ? source.morphTexture.clone() : null;
+      this.instanceColor = source.instanceColor !== null ? source.instanceColor.clone() : null;
+      this.count = source.count;
+      this.boundingBox = source.boundingBox !== null ? source.boundingBox.clone() : null;
+      this.boundingSphere = source.boundingSphere !== null ? source.boundingSphere.clone() : null;
+      return this;
+    }
+    /**
+     * Gets the color of the defined instance.
+     *
+     * @param {number} index - The instance index.
+     * @param {Color} color - The target object that is used to store the method's result.
+     * @return {Color} A reference to the target color.
+     */
+    getColorAt(index, color) {
+      if (this.instanceColor === null) {
+        return color.setRGB(1, 1, 1);
+      } else {
+        return color.fromArray(this.instanceColor.array, index * 3);
+      }
+    }
+    /**
+     * Gets the local transformation matrix of the defined instance.
+     *
+     * @param {number} index - The instance index.
+     * @param {Matrix4} matrix - The target object that is used to store the method's result.
+     * @return {Matrix4} A reference to the target matrix.
+     */
+    getMatrixAt(index, matrix) {
+      return matrix.fromArray(this.instanceMatrix.array, index * 16);
+    }
+    /**
+     * Gets the morph target weights of the defined instance.
+     *
+     * @param {number} index - The instance index.
+     * @param {Mesh} object - The target object that is used to store the method's result.
+     */
+    getMorphAt(index, object) {
+      const objectInfluences = object.morphTargetInfluences;
+      const array = this.morphTexture.source.data.data;
+      const len = objectInfluences.length + 1;
+      const dataIndex = index * len + 1;
+      for (let i = 0; i < objectInfluences.length; i++) {
+        objectInfluences[i] = array[dataIndex + i];
+      }
+    }
+    raycast(raycaster, intersects2) {
+      const matrixWorld = this.matrixWorld;
+      const raycastTimes = this.count;
+      _mesh$1.geometry = this.geometry;
+      _mesh$1.material = this.material;
+      if (_mesh$1.material === void 0) return;
+      if (this.boundingSphere === null) this.computeBoundingSphere();
+      _sphere$4.copy(this.boundingSphere);
+      _sphere$4.applyMatrix4(matrixWorld);
+      if (raycaster.ray.intersectsSphere(_sphere$4) === false) return;
+      for (let instanceId = 0; instanceId < raycastTimes; instanceId++) {
+        this.getMatrixAt(instanceId, _instanceLocalMatrix);
+        _instanceWorldMatrix.multiplyMatrices(matrixWorld, _instanceLocalMatrix);
+        _mesh$1.matrixWorld = _instanceWorldMatrix;
+        _mesh$1.raycast(raycaster, _instanceIntersects);
+        for (let i = 0, l = _instanceIntersects.length; i < l; i++) {
+          const intersect2 = _instanceIntersects[i];
+          intersect2.instanceId = instanceId;
+          intersect2.object = this;
+          intersects2.push(intersect2);
+        }
+        _instanceIntersects.length = 0;
+      }
+    }
+    /**
+     * Sets the given color to the defined instance. Make sure you set the `needsUpdate` flag of
+     * {@link InstancedMesh#instanceColor} to `true` after updating all the colors.
+     *
+     * @param {number} index - The instance index.
+     * @param {Color} color - The instance color.
+     * @return {InstancedMesh} A reference to this instanced mesh.
+     */
+    setColorAt(index, color) {
+      if (this.instanceColor === null) {
+        this.instanceColor = new InstancedBufferAttribute(new Float32Array(this.instanceMatrix.count * 3).fill(1), 3);
+      }
+      color.toArray(this.instanceColor.array, index * 3);
+      return this;
+    }
+    /**
+     * Sets the given local transformation matrix to the defined instance. Make sure you set the `needsUpdate` flag of
+     * {@link InstancedMesh#instanceMatrix} to `true` after updating all the matrices.
+     *
+     * @param {number} index - The instance index.
+     * @param {Matrix4} matrix - The local transformation.
+     * @return {InstancedMesh} A reference to this instanced mesh.
+     */
+    setMatrixAt(index, matrix) {
+      matrix.toArray(this.instanceMatrix.array, index * 16);
+      return this;
+    }
+    /**
+     * Sets the morph target weights to the defined instance. Make sure you set the `needsUpdate` flag of
+     * {@link InstancedMesh#morphTexture} to `true` after updating all the influences.
+     *
+     * @param {number} index - The instance index.
+     * @param {Mesh} object -  A mesh which `morphTargetInfluences` property containing the morph target weights
+     * of a single instance.
+     * @return {InstancedMesh} A reference to this instanced mesh.
+     */
+    setMorphAt(index, object) {
+      const objectInfluences = object.morphTargetInfluences;
+      const len = objectInfluences.length + 1;
+      if (this.morphTexture === null) {
+        this.morphTexture = new DataTexture(new Float32Array(len * this.count), len, this.count, RedFormat, FloatType);
+      }
+      const array = this.morphTexture.source.data.data;
+      let morphInfluencesSum = 0;
+      for (let i = 0; i < objectInfluences.length; i++) {
+        morphInfluencesSum += objectInfluences[i];
+      }
+      const morphBaseInfluence = this.geometry.morphTargetsRelative ? 1 : 1 - morphInfluencesSum;
+      const dataIndex = len * index;
+      array[dataIndex] = morphBaseInfluence;
+      array.set(objectInfluences, dataIndex + 1);
+      return this;
+    }
+    updateMorphTargets() {
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.instanceMatrix.dispose();
+      if (this.instanceColor !== null) {
+        this.instanceColor.dispose();
+      }
+      if (this.morphTexture !== null) {
+        this.morphTexture.dispose();
+        this.morphTexture = null;
+      }
+    }
+  };
+  var _sphere$3 = /* @__PURE__ */ new Sphere();
+  var _defaultSpriteCenter = /* @__PURE__ */ new Vector2(0.5, 0.5);
+  var _vector$6 = /* @__PURE__ */ new Vector3();
+  var Frustum = class {
+    /**
+     * Constructs a new frustum.
+     *
+     * @param {Plane} [p0] - The first plane that encloses the frustum.
+     * @param {Plane} [p1] - The second plane that encloses the frustum.
+     * @param {Plane} [p2] - The third plane that encloses the frustum.
+     * @param {Plane} [p3] - The fourth plane that encloses the frustum.
+     * @param {Plane} [p4] - The fifth plane that encloses the frustum.
+     * @param {Plane} [p5] - The sixth plane that encloses the frustum.
+     */
+    constructor(p0 = new Plane(), p1 = new Plane(), p2 = new Plane(), p3 = new Plane(), p4 = new Plane(), p5 = new Plane()) {
+      this.planes = [p0, p1, p2, p3, p4, p5];
+    }
+    /**
+     * Sets the frustum planes by copying the given planes.
+     *
+     * @param {Plane} [p0] - The first plane that encloses the frustum.
+     * @param {Plane} [p1] - The second plane that encloses the frustum.
+     * @param {Plane} [p2] - The third plane that encloses the frustum.
+     * @param {Plane} [p3] - The fourth plane that encloses the frustum.
+     * @param {Plane} [p4] - The fifth plane that encloses the frustum.
+     * @param {Plane} [p5] - The sixth plane that encloses the frustum.
+     * @return {Frustum} A reference to this frustum.
+     */
+    set(p0, p1, p2, p3, p4, p5) {
+      const planes = this.planes;
+      planes[0].copy(p0);
+      planes[1].copy(p1);
+      planes[2].copy(p2);
+      planes[3].copy(p3);
+      planes[4].copy(p4);
+      planes[5].copy(p5);
+      return this;
+    }
+    /**
+     * Copies the values of the given frustum to this instance.
+     *
+     * @param {Frustum} frustum - The frustum to copy.
+     * @return {Frustum} A reference to this frustum.
+     */
+    copy(frustum) {
+      const planes = this.planes;
+      for (let i = 0; i < 6; i++) {
+        planes[i].copy(frustum.planes[i]);
+      }
+      return this;
+    }
+    /**
+     * Sets the frustum planes from the given projection matrix.
+     *
+     * @param {Matrix4} m - The projection matrix.
+     * @param {(WebGLCoordinateSystem|WebGPUCoordinateSystem)} coordinateSystem - The coordinate system.
+     * @param {boolean} [reversedDepth=false] - Whether to use a reversed depth.
+     * @return {Frustum} A reference to this frustum.
+     */
+    setFromProjectionMatrix(m, coordinateSystem = WebGLCoordinateSystem, reversedDepth = false) {
+      const planes = this.planes;
+      const me = m.elements;
+      const me0 = me[0], me1 = me[1], me2 = me[2], me3 = me[3];
+      const me4 = me[4], me5 = me[5], me6 = me[6], me7 = me[7];
+      const me8 = me[8], me9 = me[9], me10 = me[10], me11 = me[11];
+      const me12 = me[12], me13 = me[13], me14 = me[14], me15 = me[15];
+      planes[0].setComponents(me3 - me0, me7 - me4, me11 - me8, me15 - me12).normalize();
+      planes[1].setComponents(me3 + me0, me7 + me4, me11 + me8, me15 + me12).normalize();
+      planes[2].setComponents(me3 + me1, me7 + me5, me11 + me9, me15 + me13).normalize();
+      planes[3].setComponents(me3 - me1, me7 - me5, me11 - me9, me15 - me13).normalize();
+      if (reversedDepth) {
+        planes[4].setComponents(me2, me6, me10, me14).normalize();
+        planes[5].setComponents(me3 - me2, me7 - me6, me11 - me10, me15 - me14).normalize();
+      } else {
+        planes[4].setComponents(me3 - me2, me7 - me6, me11 - me10, me15 - me14).normalize();
+        if (coordinateSystem === WebGLCoordinateSystem) {
+          planes[5].setComponents(me3 + me2, me7 + me6, me11 + me10, me15 + me14).normalize();
+        } else if (coordinateSystem === WebGPUCoordinateSystem) {
+          planes[5].setComponents(me2, me6, me10, me14).normalize();
+        } else {
+          throw new Error("THREE.Frustum.setFromProjectionMatrix(): Invalid coordinate system: " + coordinateSystem);
+        }
+      }
+      return this;
+    }
+    /**
+     * Returns `true` if the 3D object's bounding sphere is intersecting this frustum.
+     *
+     * Note that the 3D object must have a geometry so that the bounding sphere can be calculated.
+     *
+     * @param {Object3D} object - The 3D object to test.
+     * @return {boolean} Whether the 3D object's bounding sphere is intersecting this frustum or not.
+     */
+    intersectsObject(object) {
+      if (object.boundingSphere !== void 0) {
+        if (object.boundingSphere === null) object.computeBoundingSphere();
+        _sphere$3.copy(object.boundingSphere).applyMatrix4(object.matrixWorld);
+      } else {
+        const geometry = object.geometry;
+        if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+        _sphere$3.copy(geometry.boundingSphere).applyMatrix4(object.matrixWorld);
+      }
+      return this.intersectsSphere(_sphere$3);
+    }
+    /**
+     * Returns `true` if the given sprite is intersecting this frustum.
+     *
+     * @param {Sprite} sprite - The sprite to test.
+     * @return {boolean} Whether the sprite is intersecting this frustum or not.
+     */
+    intersectsSprite(sprite) {
+      _sphere$3.center.set(0, 0, 0);
+      const offset = _defaultSpriteCenter.distanceTo(sprite.center);
+      _sphere$3.radius = 0.7071067811865476 + offset;
+      _sphere$3.applyMatrix4(sprite.matrixWorld);
+      return this.intersectsSphere(_sphere$3);
+    }
+    /**
+     * Returns `true` if the given bounding sphere is intersecting this frustum.
+     *
+     * This is a fast, conservative test that favors performance over precision. It can
+     * report false positives for spheres that lie outside the frustum but are not separated
+     * by a single frustum plane. It never reports false negatives, so it is safe for culling.
+     *
+     * @param {Sphere} sphere - The bounding sphere to test.
+     * @return {boolean} Whether the bounding sphere is intersecting this frustum or not.
+     */
+    intersectsSphere(sphere) {
+      const planes = this.planes;
+      const center = sphere.center;
+      const negRadius = -sphere.radius;
+      for (let i = 0; i < 6; i++) {
+        const distance = planes[i].distanceToPoint(center);
+        if (distance < negRadius) {
+          return false;
+        }
+      }
+      return true;
+    }
+    /**
+     * Returns `true` if the given bounding box is intersecting this frustum.
+     *
+     * This is a fast, conservative test that favors performance over precision. It can
+     * report false positives for large boxes that lie outside the frustum but are not
+     * separated by a single frustum plane. It never reports false negatives, so it is
+     * safe for culling.
+     *
+     * @param {Box3} box - The bounding box to test.
+     * @return {boolean} Whether the bounding box is intersecting this frustum or not.
+     */
+    intersectsBox(box) {
+      const planes = this.planes;
+      for (let i = 0; i < 6; i++) {
+        const plane = planes[i];
+        _vector$6.x = plane.normal.x > 0 ? box.max.x : box.min.x;
+        _vector$6.y = plane.normal.y > 0 ? box.max.y : box.min.y;
+        _vector$6.z = plane.normal.z > 0 ? box.max.z : box.min.z;
+        if (plane.distanceToPoint(_vector$6) < 0) {
+          return false;
+        }
+      }
+      return true;
+    }
+    /**
+     * Returns `true` if the given point lies within the frustum.
+     *
+     * @param {Vector3} point - The point to test.
+     * @return {boolean} Whether the point lies within this frustum or not.
+     */
+    containsPoint(point) {
+      const planes = this.planes;
+      for (let i = 0; i < 6; i++) {
+        if (planes[i].distanceToPoint(point) < 0) {
+          return false;
+        }
+      }
+      return true;
+    }
+    /**
+     * Returns a new frustum with copied values from this instance.
+     *
+     * @return {Frustum} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+  };
+  var _projScreenMatrix$1 = /* @__PURE__ */ new Matrix4();
+  var FrustumArray = class _FrustumArray {
+    /**
+     * Constructs a new frustum array.
+     *
+     */
+    constructor() {
+      this.coordinateSystem = WebGLCoordinateSystem;
+      this._frustums = [];
+      this._count = 0;
+    }
+    /**
+     * Computes and caches a frustum for each camera of the given array camera.
+     *
+     * @param {ArrayCamera} cameraArray - The array camera whose sub-cameras define the frustums.
+     * @return {FrustumArray} A reference to this frustum array.
+     */
+    setFromArrayCamera(cameraArray) {
+      const cameras = cameraArray.cameras;
+      const frustums = this._frustums;
+      for (let i = 0; i < cameras.length; i++) {
+        const camera = cameras[i];
+        _projScreenMatrix$1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        if (frustums[i] === void 0) frustums[i] = new Frustum();
+        frustums[i].setFromProjectionMatrix(_projScreenMatrix$1, camera.coordinateSystem, camera.reversedDepth);
+      }
+      this._count = cameras.length;
+      return this;
+    }
+    /**
+     * Returns the cached frustum for the sub-camera at the given index.
+     *
+     * @param {number} index - The sub-camera index.
+     * @return {Frustum|undefined} The cached frustum.
+     */
+    getFrustum(index) {
+      return this._frustums[index];
+    }
+    /**
+     * Returns `true` if the 3D object's bounding sphere is intersecting any cached frustum.
+     *
+     * {@link FrustumArray#setFromArrayCamera} must be called once per render before this method.
+     *
+     * @param {Object3D} object - The 3D object to test.
+     * @return {boolean} Whether the 3D object is visible in any camera.
+     */
+    intersectsObject(object) {
+      const frustums = this._frustums;
+      for (let i = 0; i < this._count; i++) {
+        if (frustums[i].intersectsObject(object)) return true;
+      }
+      return false;
+    }
+    /**
+     * Returns `true` if the given sprite is intersecting any cached frustum.
+     *
+     * {@link FrustumArray#setFromArrayCamera} must be called once per render before this method.
+     *
+     * @param {Sprite} sprite - The sprite to test.
+     * @return {boolean} Whether the sprite is visible in any camera.
+     */
+    intersectsSprite(sprite) {
+      const frustums = this._frustums;
+      for (let i = 0; i < this._count; i++) {
+        if (frustums[i].intersectsSprite(sprite)) return true;
+      }
+      return false;
+    }
+    /**
+     * Returns `true` if the given bounding sphere is intersecting any cached frustum.
+     *
+     * {@link FrustumArray#setFromArrayCamera} must be called once per render before this method.
+     *
+     * @param {Sphere} sphere - The bounding sphere to test.
+     * @return {boolean} Whether the sphere is visible in any camera.
+     */
+    intersectsSphere(sphere) {
+      const frustums = this._frustums;
+      for (let i = 0; i < this._count; i++) {
+        if (frustums[i].intersectsSphere(sphere)) return true;
+      }
+      return false;
+    }
+    /**
+     * Returns `true` if the given bounding box is intersecting any cached frustum.
+     *
+     * {@link FrustumArray#setFromArrayCamera} must be called once per render before this method.
+     *
+     * @param {Box3} box - The bounding box to test.
+     * @return {boolean} Whether the box is visible in any camera.
+     */
+    intersectsBox(box) {
+      const frustums = this._frustums;
+      for (let i = 0; i < this._count; i++) {
+        if (frustums[i].intersectsBox(box)) return true;
+      }
+      return false;
+    }
+    /**
+     * Returns `true` if the given point lies within any cached frustum.
+     *
+     * {@link FrustumArray#setFromArrayCamera} must be called once per render before this method.
+     *
+     * @param {Vector3} point - The point to test.
+     * @return {boolean} Whether the point is visible in any camera.
+     */
+    containsPoint(point) {
+      const frustums = this._frustums;
+      for (let i = 0; i < this._count; i++) {
+        if (frustums[i].containsPoint(point)) return true;
+      }
+      return false;
+    }
+    /**
+     * Copies the values of the given frustum array to this instance.
+     *
+     * @param {FrustumArray} source - The frustum array to copy.
+     * @return {FrustumArray} A reference to this frustum array.
+     */
+    copy(source) {
+      this.coordinateSystem = source.coordinateSystem;
+      const frustums = this._frustums;
+      const sourceFrustums = source._frustums;
+      for (let i = 0; i < source._count; i++) {
+        if (frustums[i] === void 0) frustums[i] = new Frustum();
+        frustums[i].copy(sourceFrustums[i]);
+      }
+      this._count = source._count;
+      return this;
+    }
+    /**
+     * Returns a new frustum array with copied values from this instance.
+     *
+     * @return {FrustumArray} A clone of this instance.
+     */
+    clone() {
+      return new _FrustumArray().copy(this);
+    }
+  };
+  function ascIdSort(a, b) {
+    return a - b;
+  }
+  function sortOpaque(a, b) {
+    return a.z - b.z;
+  }
+  function sortTransparent(a, b) {
+    return b.z - a.z;
+  }
+  var MultiDrawRenderList = class {
+    constructor() {
+      this.index = 0;
+      this.pool = [];
+      this.list = [];
+    }
+    push(start, count, z, index) {
+      const pool = this.pool;
+      const list = this.list;
+      if (this.index >= pool.length) {
+        pool.push({
+          start: -1,
+          count: -1,
+          z: -1,
+          index: -1
+        });
+      }
+      const item = pool[this.index];
+      list.push(item);
+      this.index++;
+      item.start = start;
+      item.count = count;
+      item.z = z;
+      item.index = index;
+    }
+    reset() {
+      this.list.length = 0;
+      this.index = 0;
+    }
+  };
+  var _matrix$1 = /* @__PURE__ */ new Matrix4();
+  var _whiteColor = /* @__PURE__ */ new Color(1, 1, 1);
+  var _frustum = /* @__PURE__ */ new Frustum();
+  var _frustumArray = /* @__PURE__ */ new FrustumArray();
+  var _box$1 = /* @__PURE__ */ new Box3();
+  var _sphere$2 = /* @__PURE__ */ new Sphere();
+  var _vector$5 = /* @__PURE__ */ new Vector3();
+  var _cameraPosition = /* @__PURE__ */ new Vector3();
+  var _forward$1 = /* @__PURE__ */ new Vector3();
+  var _temp = /* @__PURE__ */ new Vector3();
+  var _renderList = /* @__PURE__ */ new MultiDrawRenderList();
+  var _mesh = /* @__PURE__ */ new Mesh();
+  var _batchIntersects = [];
+  function copyAttributeData(src, target, targetOffset = 0) {
+    const itemSize = target.itemSize;
+    if (src.isInterleavedBufferAttribute || src.array.constructor !== target.array.constructor) {
+      const vertexCount = src.count;
+      for (let i = 0; i < vertexCount; i++) {
+        for (let c = 0; c < itemSize; c++) {
+          target.setComponent(i + targetOffset, c, src.getComponent(i, c));
+        }
+      }
+    } else {
+      target.array.set(src.array, targetOffset * itemSize);
+    }
+    target.needsUpdate = true;
+  }
+  function copyArrayContents(src, target) {
+    if (src.constructor !== target.constructor) {
+      const len = Math.min(src.length, target.length);
+      for (let i = 0; i < len; i++) {
+        target[i] = src[i];
+      }
+    } else {
+      const len = Math.min(src.length, target.length);
+      target.set(new src.constructor(src.buffer, 0, len));
+    }
+  }
+  var BatchedMesh = class extends Mesh {
+    /**
+     * Constructs a new batched mesh.
+     *
+     * @param {number} maxInstanceCount - The maximum number of individual instances planned to be added and rendered.
+     * @param {number} maxVertexCount - The maximum number of vertices to be used by all unique geometries.
+     * @param {number} [maxIndexCount=maxVertexCount*2] - The maximum number of indices to be used by all unique geometries
+     * @param {Material|Array<Material>} [material] - The mesh material.
+     */
+    constructor(maxInstanceCount, maxVertexCount, maxIndexCount = maxVertexCount * 2, material) {
+      super(new BufferGeometry(), material);
+      this.isBatchedMesh = true;
+      this.perObjectFrustumCulled = true;
+      this.sortObjects = true;
+      this.boundingBox = null;
+      this.boundingSphere = null;
+      this.customSort = null;
+      this._instanceInfo = [];
+      this._geometryInfo = [];
+      this._availableInstanceIds = [];
+      this._availableGeometryIds = [];
+      this._nextIndexStart = 0;
+      this._nextVertexStart = 0;
+      this._geometryCount = 0;
+      this._visibilityChanged = true;
+      this._geometryInitialized = false;
+      this._maxInstanceCount = maxInstanceCount;
+      this._maxVertexCount = maxVertexCount;
+      this._maxIndexCount = maxIndexCount;
+      this._multiDrawCounts = new Int32Array(maxInstanceCount);
+      this._multiDrawStarts = new Int32Array(maxInstanceCount);
+      this._multiDrawCount = 0;
+      this._multiDrawBytesPerElement = 1;
+      this._mergedDrawCounts = new Int32Array(maxInstanceCount);
+      this._mergedDrawStarts = new Int32Array(maxInstanceCount);
+      this._mergedDrawInstanceCounts = new Int32Array(maxInstanceCount);
+      this._mergedDrawCount = 0;
+      this._matricesTexture = null;
+      this._indirectTexture = null;
+      this._colorsTexture = null;
+      this._previousMatricesTexture = null;
+      this._initMatricesTexture();
+      this._initIndirectTexture();
+    }
+    /**
+     * The maximum number of individual instances that can be stored in the batch.
+     *
+     * @type {number}
+     * @readonly
+     */
+    get maxInstanceCount() {
+      return this._maxInstanceCount;
+    }
+    /**
+     * The instance count.
+     *
+     * @type {number}
+     * @readonly
+     */
+    get instanceCount() {
+      return this._instanceInfo.length - this._availableInstanceIds.length;
+    }
+    /**
+     * The number of unused vertices.
+     *
+     * @type {number}
+     * @readonly
+     */
+    get unusedVertexCount() {
+      return this._maxVertexCount - this._nextVertexStart;
+    }
+    /**
+     * The number of unused indices.
+     *
+     * @type {number}
+     * @readonly
+     */
+    get unusedIndexCount() {
+      return this._maxIndexCount - this._nextIndexStart;
+    }
+    _initMatricesTexture() {
+      let size = Math.sqrt(this._maxInstanceCount * 4);
+      size = Math.ceil(size / 4) * 4;
+      size = Math.max(size, 4);
+      const matricesArray = new Float32Array(size * size * 4);
+      const matricesTexture = new DataTexture(matricesArray, size, size, RGBAFormat, FloatType);
+      this._matricesTexture = matricesTexture;
+    }
+    _initIndirectTexture() {
+      let size = Math.sqrt(this._maxInstanceCount);
+      size = Math.ceil(size);
+      const indirectArray = new Uint32Array(size * size);
+      const indirectTexture = new DataTexture(indirectArray, size, size, RedIntegerFormat, UnsignedIntType);
+      this._indirectTexture = indirectTexture;
+    }
+    _initColorsTexture() {
+      let size = Math.sqrt(this._maxInstanceCount);
+      size = Math.ceil(size);
+      const colorsArray = new Float32Array(size * size * 4).fill(1);
+      const colorsTexture = new DataTexture(colorsArray, size, size, RGBAFormat, FloatType);
+      colorsTexture.colorSpace = ColorManagement.workingColorSpace;
+      this._colorsTexture = colorsTexture;
+    }
+    _initializeGeometry(reference) {
+      const geometry = this.geometry;
+      const maxVertexCount = this._maxVertexCount;
+      const maxIndexCount = this._maxIndexCount;
+      if (this._geometryInitialized === false) {
+        for (const attributeName in reference.attributes) {
+          const srcAttribute = reference.getAttribute(attributeName);
+          const { array, itemSize, normalized } = srcAttribute;
+          const dstArray = new array.constructor(maxVertexCount * itemSize);
+          const dstAttribute = new BufferAttribute(dstArray, itemSize, normalized);
+          geometry.setAttribute(attributeName, dstAttribute);
+        }
+        if (reference.getIndex() !== null) {
+          const indexArray = maxVertexCount > 65535 ? new Uint32Array(maxIndexCount) : new Uint16Array(maxIndexCount);
+          geometry.setIndex(new BufferAttribute(indexArray, 1));
+        }
+        this._geometryInitialized = true;
+      }
+    }
+    // Make sure the geometry is compatible with the existing combined geometry attributes
+    _validateGeometry(geometry) {
+      const batchGeometry = this.geometry;
+      if (Boolean(geometry.getIndex()) !== Boolean(batchGeometry.getIndex())) {
+        throw new Error('THREE.BatchedMesh: All geometries must consistently have "index".');
+      }
+      for (const attributeName in batchGeometry.attributes) {
+        if (!geometry.hasAttribute(attributeName)) {
+          throw new Error(`THREE.BatchedMesh: Added geometry missing "${attributeName}". All geometries must have consistent attributes.`);
+        }
+        const srcAttribute = geometry.getAttribute(attributeName);
+        const dstAttribute = batchGeometry.getAttribute(attributeName);
+        if (srcAttribute.itemSize !== dstAttribute.itemSize || srcAttribute.normalized !== dstAttribute.normalized) {
+          throw new Error(`THREE.BatchedMesh: Added geometry attribute "${attributeName}" has an inconsistent itemSize or normalized value.`);
+        }
+      }
+    }
+    /**
+     * Validates the instance defined by the given ID.
+     *
+     * @param {number} instanceId - The instance to validate.
+     */
+    validateInstanceId(instanceId) {
