@@ -20,6 +20,11 @@ jobs:
           test -n "$CERT_PASSWORD" || (echo "Missing IOS_CERTIFICATE_PASSWORD" && exit 1)
           test -n "$PROFILE" || (echo "Missing IOS_PROVISIONING_PROFILE_BASE64" && exit 1)
 
+      - name: Install OpenSSL 3
+        run: |
+          brew install openssl@3
+          echo "OPENSSL_BIN=$(brew --prefix openssl@3)/bin/openssl" >> "$GITHUB_ENV"
+
       - name: Install signing certificate and profile
         env:
           CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
@@ -31,14 +36,14 @@ jobs:
           PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
           PROFILE_PLIST="$RUNNER_TEMP/profile.plist"
           KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          KEYCHAIN_PASSWORD="$("$OPENSSL_BIN" rand -hex 24)"
 
           printf '%s' "$CERTIFICATE" | base64 --decode > "$CERT_PATH"
           printf '%s' "$PROFILE" | base64 --decode > "$PROFILE_PATH"
 
           # Validate the PKCS#12 container and password before importing it.
           P12_LOG="$RUNNER_TEMP/p12-validation.log"
-          if ! openssl pkcs12 -legacy -in "$CERT_PATH" -passin env:CERT_PASSWORD -info -noout >/dev/null 2>"$P12_LOG"; then
+          if ! "$OPENSSL_BIN" pkcs12 -legacy -in "$CERT_PATH" -passin env:CERT_PASSWORD -info -noout >/dev/null 2>"$P12_LOG"; then
             echo "P12 validation failed. Safe OpenSSL diagnostic follows:"
             # OpenSSL diagnostics do not contain the certificate password or Base64 secret.
             sed -E 's#(/Users/runner/[^ ]+)#<runner-path>#g' "$P12_LOG" | head -n 20
