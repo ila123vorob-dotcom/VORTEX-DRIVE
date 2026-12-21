@@ -1,0 +1,1000 @@
+      if (material.clearcoat > 0) {
+        uniforms.clearcoat.value = material.clearcoat;
+        uniforms.clearcoatRoughness.value = material.clearcoatRoughness;
+        if (material.clearcoatMap) {
+          uniforms.clearcoatMap.value = material.clearcoatMap;
+          refreshTransformUniform(material.clearcoatMap, uniforms.clearcoatMapTransform);
+        }
+        if (material.clearcoatRoughnessMap) {
+          uniforms.clearcoatRoughnessMap.value = material.clearcoatRoughnessMap;
+          refreshTransformUniform(material.clearcoatRoughnessMap, uniforms.clearcoatRoughnessMapTransform);
+        }
+        if (material.clearcoatNormalMap) {
+          uniforms.clearcoatNormalMap.value = material.clearcoatNormalMap;
+          refreshTransformUniform(material.clearcoatNormalMap, uniforms.clearcoatNormalMapTransform);
+          uniforms.clearcoatNormalScale.value.copy(material.clearcoatNormalScale);
+          if (material.side === BackSide) {
+            uniforms.clearcoatNormalScale.value.negate();
+          }
+        }
+      }
+      if (material.dispersion > 0) {
+        uniforms.dispersion.value = material.dispersion;
+      }
+      if (material.retroreflectivity > 0) {
+        uniforms.retroreflectivity.value = material.retroreflectivity;
+      }
+      if (material.iridescence > 0) {
+        uniforms.iridescence.value = material.iridescence;
+        uniforms.iridescenceIOR.value = material.iridescenceIOR;
+        uniforms.iridescenceThicknessMinimum.value = material.iridescenceThicknessMinimum;
+        uniforms.iridescenceThicknessMaximum.value = material.iridescenceThicknessMaximum;
+        if (material.iridescenceMap) {
+          uniforms.iridescenceMap.value = material.iridescenceMap;
+          refreshTransformUniform(material.iridescenceMap, uniforms.iridescenceMapTransform);
+        }
+        if (material.iridescenceThicknessMap) {
+          uniforms.iridescenceThicknessMap.value = material.iridescenceThicknessMap;
+          refreshTransformUniform(material.iridescenceThicknessMap, uniforms.iridescenceThicknessMapTransform);
+        }
+      }
+      if (material.transmission > 0) {
+        uniforms.transmission.value = material.transmission;
+        uniforms.transmissionSamplerMap.value = transmissionRenderTarget.texture;
+        uniforms.transmissionSamplerSize.value.set(transmissionRenderTarget.width, transmissionRenderTarget.height);
+        if (material.transmissionMap) {
+          uniforms.transmissionMap.value = material.transmissionMap;
+          refreshTransformUniform(material.transmissionMap, uniforms.transmissionMapTransform);
+        }
+        uniforms.thickness.value = material.thickness;
+        if (material.thicknessMap) {
+          uniforms.thicknessMap.value = material.thicknessMap;
+          refreshTransformUniform(material.thicknessMap, uniforms.thicknessMapTransform);
+        }
+        uniforms.attenuationDistance.value = material.attenuationDistance;
+        uniforms.attenuationColor.value.copy(material.attenuationColor);
+      }
+      if (material.anisotropy > 0) {
+        uniforms.anisotropyVector.value.set(material.anisotropy * Math.cos(material.anisotropyRotation), material.anisotropy * Math.sin(material.anisotropyRotation));
+        if (material.anisotropyMap) {
+          uniforms.anisotropyMap.value = material.anisotropyMap;
+          refreshTransformUniform(material.anisotropyMap, uniforms.anisotropyMapTransform);
+        }
+      }
+      uniforms.specularIntensity.value = material.specularIntensity;
+      uniforms.specularColor.value.copy(material.specularColor);
+      if (material.specularColorMap) {
+        uniforms.specularColorMap.value = material.specularColorMap;
+        refreshTransformUniform(material.specularColorMap, uniforms.specularColorMapTransform);
+      }
+      if (material.specularIntensityMap) {
+        uniforms.specularIntensityMap.value = material.specularIntensityMap;
+        refreshTransformUniform(material.specularIntensityMap, uniforms.specularIntensityMapTransform);
+      }
+    }
+    function refreshUniformsMatcap(uniforms, material) {
+      if (material.matcap) {
+        uniforms.matcap.value = material.matcap;
+      }
+    }
+    function refreshUniformsDistance(uniforms, material) {
+      const light = properties.get(material).light;
+      uniforms.referencePosition.value.setFromMatrixPosition(light.matrixWorld);
+      uniforms.nearDistance.value = light.shadow.camera.near;
+      uniforms.farDistance.value = light.shadow.camera.far;
+    }
+    return {
+      refreshFogUniforms,
+      refreshMaterialUniforms
+    };
+  }
+  function WebGLUniformsGroups(gl, info, capabilities, state) {
+    let buffers = {};
+    let updateList = {};
+    function bind(uniformsGroup, program) {
+      const webglProgram = program.program;
+      state.uniformBlockBinding(uniformsGroup, webglProgram, buffers[uniformsGroup.id]);
+    }
+    function update(uniformsGroup, program) {
+      let buffer = buffers[uniformsGroup.id];
+      if (buffer === void 0) {
+        prepareUniformsGroup(uniformsGroup);
+        buffer = createBuffer(uniformsGroup);
+        buffers[uniformsGroup.id] = buffer;
+        uniformsGroup.addEventListener("dispose", onUniformsGroupsDispose);
+      }
+      const webglProgram = program.program;
+      state.updateUBOMapping(uniformsGroup, webglProgram);
+      const frame = info.render.frame;
+      if (updateList[uniformsGroup.id] !== frame) {
+        updateBufferData(uniformsGroup);
+        updateList[uniformsGroup.id] = frame;
+      }
+    }
+    function createBuffer(uniformsGroup) {
+      const buffer = gl.createBuffer();
+      const size = uniformsGroup.__size;
+      const usage = uniformsGroup.usage;
+      gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+      gl.bufferData(gl.UNIFORM_BUFFER, size, usage);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+      return buffer;
+    }
+    function updateBufferData(uniformsGroup) {
+      const buffer = buffers[uniformsGroup.id];
+      const uniforms = uniformsGroup.uniforms;
+      const cache = uniformsGroup.__cache;
+      gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+      for (let i = 0, il = uniforms.length; i < il; i++) {
+        const uniformItem = uniforms[i];
+        if (Array.isArray(uniformItem)) {
+          for (let j = 0, jl = uniformItem.length; j < jl; j++) {
+            updateUniform(uniformItem[j], i, j, cache);
+          }
+        } else {
+          updateUniform(uniformItem, i, 0, cache);
+        }
+      }
+      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+    }
+    function updateUniform(uniform, index, indexArray, cache) {
+      if (hasUniformChanged(uniform, index, indexArray, cache) === true) {
+        const offset = uniform.__offset;
+        const value = uniform.value;
+        if (Array.isArray(value)) {
+          let arrayOffset = 0;
+          for (let k = 0; k < value.length; k++) {
+            const val = value[k];
+            const info2 = getUniformSize(val, true);
+            writeUniformValue(val, uniform.__data, arrayOffset);
+            arrayOffset += info2.storage / Float32Array.BYTES_PER_ELEMENT;
+          }
+        } else {
+          writeUniformValue(value, uniform.__data, 0);
+        }
+        gl.bufferSubData(gl.UNIFORM_BUFFER, offset, uniform.__data);
+      }
+    }
+    function writeUniformValue(value, data, offset) {
+      if (typeof value === "number" || typeof value === "boolean") {
+        data[offset] = value;
+      } else if (value.isMatrix3) {
+        data[offset] = value.elements[0];
+        data[offset + 1] = value.elements[1];
+        data[offset + 2] = value.elements[2];
+        data[offset + 3] = 0;
+        data[offset + 4] = value.elements[3];
+        data[offset + 5] = value.elements[4];
+        data[offset + 6] = value.elements[5];
+        data[offset + 7] = 0;
+        data[offset + 8] = value.elements[6];
+        data[offset + 9] = value.elements[7];
+        data[offset + 10] = value.elements[8];
+        data[offset + 11] = 0;
+      } else if (ArrayBuffer.isView(value)) {
+        data.set(value.subarray(0, data.length - offset), offset);
+      } else {
+        value.toArray(data, offset);
+      }
+    }
+    function hasUniformChanged(uniform, index, indexArray, cache) {
+      const value = uniform.value;
+      const indexString = index + "_" + indexArray;
+      if (Array.isArray(value)) {
+        if (cache[indexString] === void 0) cache[indexString] = [];
+        const cachedArray = cache[indexString];
+        let changed = false;
+        for (let k = 0; k < value.length; k++) {
+          if (hasValueChanged(value[k], cachedArray, k) === true) changed = true;
+        }
+        return changed;
+      }
+      return hasValueChanged(value, cache, indexString);
+    }
+    function hasValueChanged(value, cache, key) {
+      if (cache[key] === void 0) {
+        if (typeof value === "number" || typeof value === "boolean") {
+          cache[key] = value;
+        } else if (ArrayBuffer.isView(value)) {
+          cache[key] = value.slice();
+        } else {
+          cache[key] = value.clone();
+        }
+        return true;
+      } else {
+        const cachedObject = cache[key];
+        if (typeof value === "number" || typeof value === "boolean") {
+          if (cachedObject !== value) {
+            cache[key] = value;
+            return true;
+          }
+        } else if (ArrayBuffer.isView(value)) {
+          return true;
+        } else {
+          if (cachedObject.equals(value) === false) {
+            cachedObject.copy(value);
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+    function prepareUniformsGroup(uniformsGroup) {
+      const uniforms = uniformsGroup.uniforms;
+      let offset = 0;
+      const chunkSize = 16;
+      for (let i = 0, l = uniforms.length; i < l; i++) {
+        const uniformArray = Array.isArray(uniforms[i]) ? uniforms[i] : [uniforms[i]];
+        for (let j = 0, jl = uniformArray.length; j < jl; j++) {
+          const uniform = uniformArray[j];
+          const values = Array.isArray(uniform.value) ? uniform.value : [uniform.value];
+          const isArray = Array.isArray(uniforms[i]) || Array.isArray(uniform.value);
+          let start = offset;
+          for (let k = 0, kl = values.length; k < kl; k++) {
+            const value = values[k];
+            const info2 = getUniformSize(value, isArray);
+            const chunkOffset2 = offset % chunkSize;
+            const chunkPadding = chunkOffset2 % info2.boundary;
+            const chunkStart = chunkOffset2 + chunkPadding;
+            offset += chunkPadding;
+            if (chunkStart !== 0 && chunkSize - chunkStart < info2.storage) {
+              offset += chunkSize - chunkStart;
+            }
+            if (k === 0) start = offset;
+            offset += info2.storage;
+          }
+          const ArrayType = uniform.type === "int" ? Int32Array : uniform.type === "uint" ? Uint32Array : Float32Array;
+          uniform.__data = new ArrayType((offset - start) / Float32Array.BYTES_PER_ELEMENT);
+          uniform.__offset = start;
+        }
+      }
+      const chunkOffset = offset % chunkSize;
+      if (chunkOffset > 0) offset += chunkSize - chunkOffset;
+      uniformsGroup.__size = offset;
+      uniformsGroup.__cache = {};
+      return this;
+    }
+    function getUniformSize(value, isArrayElement) {
+      const info2 = {
+        boundary: 0,
+        // bytes
+        storage: 0
+        // bytes
+      };
+      if (typeof value === "number" || typeof value === "boolean") {
+        info2.boundary = 4;
+        info2.storage = 4;
+      } else if (value.isVector2) {
+        info2.boundary = 8;
+        info2.storage = 8;
+      } else if (value.isVector3 || value.isColor) {
+        info2.boundary = 16;
+        info2.storage = 12;
+      } else if (value.isVector4) {
+        info2.boundary = 16;
+        info2.storage = 16;
+      } else if (value.isMatrix3) {
+        info2.boundary = 16;
+        info2.storage = 48;
+      } else if (value.isMatrix4) {
+        info2.boundary = 16;
+        info2.storage = 64;
+      } else if (value.isTexture) {
+        warn("WebGLRenderer: Texture samplers can not be part of an uniforms group.");
+      } else if (ArrayBuffer.isView(value)) {
+        info2.boundary = 16;
+        info2.storage = value.byteLength;
+      } else {
+        warn("WebGLRenderer: Unsupported uniform value type.", value);
+      }
+      if (isArrayElement === true) {
+        info2.boundary = 16;
+        info2.storage = Math.ceil(info2.storage / 16) * 16;
+      }
+      return info2;
+    }
+    function onUniformsGroupsDispose(event) {
+      const uniformsGroup = event.target;
+      uniformsGroup.removeEventListener("dispose", onUniformsGroupsDispose);
+      gl.deleteBuffer(buffers[uniformsGroup.id]);
+      delete buffers[uniformsGroup.id];
+      delete updateList[uniformsGroup.id];
+    }
+    function dispose() {
+      for (const id in buffers) {
+        gl.deleteBuffer(buffers[id]);
+      }
+      buffers = {};
+      updateList = {};
+    }
+    return {
+      bind,
+      update,
+      dispose
+    };
+  }
+  var DATA = new Uint16Array([
+    12469,
+    15057,
+    12620,
+    14925,
+    13266,
+    14620,
+    13807,
+    14376,
+    14323,
+    13990,
+    14545,
+    13625,
+    14713,
+    13328,
+    14840,
+    12882,
+    14931,
+    12528,
+    14996,
+    12233,
+    15039,
+    11829,
+    15066,
+    11525,
+    15080,
+    11295,
+    15085,
+    10976,
+    15082,
+    10705,
+    15073,
+    10495,
+    13880,
+    14564,
+    13898,
+    14542,
+    13977,
+    14430,
+    14158,
+    14124,
+    14393,
+    13732,
+    14556,
+    13410,
+    14702,
+    12996,
+    14814,
+    12596,
+    14891,
+    12291,
+    14937,
+    11834,
+    14957,
+    11489,
+    14958,
+    11194,
+    14943,
+    10803,
+    14921,
+    10506,
+    14893,
+    10278,
+    14858,
+    9960,
+    14484,
+    14039,
+    14487,
+    14025,
+    14499,
+    13941,
+    14524,
+    13740,
+    14574,
+    13468,
+    14654,
+    13106,
+    14743,
+    12678,
+    14818,
+    12344,
+    14867,
+    11893,
+    14889,
+    11509,
+    14893,
+    11180,
+    14881,
+    10751,
+    14852,
+    10428,
+    14812,
+    10128,
+    14765,
+    9754,
+    14712,
+    9466,
+    14764,
+    13480,
+    14764,
+    13475,
+    14766,
+    13440,
+    14766,
+    13347,
+    14769,
+    13070,
+    14786,
+    12713,
+    14816,
+    12387,
+    14844,
+    11957,
+    14860,
+    11549,
+    14868,
+    11215,
+    14855,
+    10751,
+    14825,
+    10403,
+    14782,
+    10044,
+    14729,
+    9651,
+    14666,
+    9352,
+    14599,
+    9029,
+    14967,
+    12835,
+    14966,
+    12831,
+    14963,
+    12804,
+    14954,
+    12723,
+    14936,
+    12564,
+    14917,
+    12347,
+    14900,
+    11958,
+    14886,
+    11569,
+    14878,
+    11247,
+    14859,
+    10765,
+    14828,
+    10401,
+    14784,
+    10011,
+    14727,
+    9600,
+    14660,
+    9289,
+    14586,
+    8893,
+    14508,
+    8533,
+    15111,
+    12234,
+    15110,
+    12234,
+    15104,
+    12216,
+    15092,
+    12156,
+    15067,
+    12010,
+    15028,
+    11776,
+    14981,
+    11500,
+    14942,
+    11205,
+    14902,
+    10752,
+    14861,
+    10393,
+    14812,
+    9991,
+    14752,
+    9570,
+    14682,
+    9252,
+    14603,
+    8808,
+    14519,
+    8445,
+    14431,
+    8145,
+    15209,
+    11449,
+    15208,
+    11451,
+    15202,
+    11451,
+    15190,
+    11438,
+    15163,
+    11384,
+    15117,
+    11274,
+    15055,
+    10979,
+    14994,
+    10648,
+    14932,
+    10343,
+    14871,
+    9936,
+    14803,
+    9532,
+    14729,
+    9218,
+    14645,
+    8742,
+    14556,
+    8381,
+    14461,
+    8020,
+    14365,
+    7603,
+    15273,
+    10603,
+    15272,
+    10607,
+    15267,
+    10619,
+    15256,
+    10631,
+    15231,
+    10614,
+    15182,
+    10535,
+    15118,
+    10389,
+    15042,
+    10167,
+    14963,
+    9787,
+    14883,
+    9447,
+    14800,
+    9115,
+    14710,
+    8665,
+    14615,
+    8318,
+    14514,
+    7911,
+    14411,
+    7507,
+    14279,
+    7198,
+    15314,
+    9675,
+    15313,
+    9683,
+    15309,
+    9712,
+    15298,
+    9759,
+    15277,
+    9797,
+    15229,
+    9773,
+    15166,
+    9668,
+    15084,
+    9487,
+    14995,
+    9274,
+    14898,
+    8910,
+    14800,
+    8539,
+    14697,
+    8234,
+    14590,
+    7790,
+    14479,
+    7409,
+    14367,
+    7067,
+    14178,
+    6621,
+    15337,
+    8619,
+    15337,
+    8631,
+    15333,
+    8677,
+    15325,
+    8769,
+    15305,
+    8871,
+    15264,
+    8940,
+    15202,
+    8909,
+    15119,
+    8775,
+    15022,
+    8565,
+    14916,
+    8328,
+    14804,
+    8009,
+    14688,
+    7614,
+    14569,
+    7287,
+    14448,
+    6888,
+    14321,
+    6483,
+    14088,
+    6171,
+    15350,
+    7402,
+    15350,
+    7419,
+    15347,
+    7480,
+    15340,
+    7613,
+    15322,
+    7804,
+    15287,
+    7973,
+    15229,
+    8057,
+    15148,
+    8012,
+    15046,
+    7846,
+    14933,
+    7611,
+    14810,
+    7357,
+    14682,
+    7069,
+    14552,
+    6656,
+    14421,
+    6316,
+    14251,
+    5948,
+    14007,
+    5528,
+    15356,
+    5942,
+    15356,
+    5977,
+    15353,
+    6119,
+    15348,
+    6294,
+    15332,
+    6551,
+    15302,
+    6824,
+    15249,
+    7044,
+    15171,
+    7122,
+    15070,
+    7050,
+    14949,
+    6861,
+    14818,
+    6611,
+    14679,
+    6349,
+    14538,
+    6067,
+    14398,
+    5651,
+    14189,
+    5311,
+    13935,
+    4958,
+    15359,
+    4123,
+    15359,
+    4153,
+    15356,
+    4296,
+    15353,
+    4646,
+    15338,
+    5160,
+    15311,
+    5508,
+    15263,
+    5829,
+    15188,
+    6042,
+    15088,
+    6094,
+    14966,
+    6001,
+    14826,
+    5796,
+    14678,
+    5543,
+    14527,
+    5287,
+    14377,
+    4985,
+    14133,
+    4586,
+    13869,
+    4257,
+    15360,
+    1563,
+    15360,
+    1642,
+    15358,
+    2076,
+    15354,
+    2636,
+    15341,
+    3350,
+    15317,
+    4019,
+    15273,
+    4429,
+    15203,
+    4732,
+    15105,
+    4911,
+    14981,
+    4932,
+    14836,
+    4818,
+    14679,
+    4621,
+    14517,
+    4386,
+    14359,
+    4156,
+    14083,
+    3795,
+    13808,
+    3437,
+    15360,
+    122,
+    15360,
+    137,
+    15358,
+    285,
+    15355,
+    636,
+    15344,
+    1274,
+    15322,
+    2177,
+    15281,
+    2765,
+    15215,
+    3223,
+    15120,
+    3451,
+    14995,
+    3569,
+    14846,
+    3567,
+    14681,
+    3466,
+    14511,
+    3305,
+    14344,
+    3121,
+    14037,
+    2800,
+    13753,
+    2467,
+    15360,
+    0,
+    15360,
+    1,
+    15359,
+    21,
+    15355,
+    89,
+    15346,
+    253,
+    15325,
+    479,
+    15287,
+    796,
+    15225,
+    1148,
+    15133,
+    1492,
+    15008,
+    1749,
+    14856,
+    1882,
+    14685,
+    1886,
+    14506,
+    1783,
+    14324,
+    1608,
+    13996,
+    1398,
+    13702,
+    1183
+  ]);
+  var lut = null;
+  function getDFGLUT() {
+    if (lut === null) {
+      lut = new DataTexture(DATA, 16, 16, RGFormat, HalfFloatType);
+      lut.name = "DFG_LUT";
+      lut.minFilter = LinearFilter;
+      lut.magFilter = LinearFilter;
+      lut.wrapS = ClampToEdgeWrapping;
+      lut.wrapT = ClampToEdgeWrapping;
+      lut.generateMipmaps = false;
+      lut.needsUpdate = true;
+    }
+    return lut;
+  }
+  var WebGLRenderer = class {
+    /**
+     * Constructs a new WebGL renderer.
+     *
+     * @param {WebGLRenderer~Options} [parameters] - The configuration parameter.
+     */
+    constructor(parameters = {}) {
+      const {
+        canvas = createCanvasElement(),
+        context = null,
+        depth = true,
+        stencil = false,
+        alpha = false,
+        antialias = false,
+        premultipliedAlpha = true,
+        preserveDrawingBuffer = false,
+        powerPreference = "default",
+        failIfMajorPerformanceCaveat = false,
+        reversedDepthBuffer = false,
+        outputBufferType = UnsignedByteType
+      } = parameters;
+      this.isWebGLRenderer = true;
+      let _alpha;
+      if (context !== null) {
+        if (typeof WebGLRenderingContext !== "undefined" && context instanceof WebGLRenderingContext) {
+          throw new Error("THREE.WebGLRenderer: WebGL 1 is not supported since r163.");
+        }
+        _alpha = context.getContextAttributes().alpha;
+      } else {
+        _alpha = alpha;
+      }
+      const _outputBufferType = outputBufferType;
+      const INTEGER_FORMATS = /* @__PURE__ */ new Set([
+        RGBAIntegerFormat,
+        RGIntegerFormat,
+        RedIntegerFormat
+      ]);
+      const UNSIGNED_TYPES = /* @__PURE__ */ new Set([
+        UnsignedByteType,
+        UnsignedIntType,
+        UnsignedShortType,
+        UnsignedInt248Type,
+        UnsignedShort4444Type,
+        UnsignedShort5551Type
+      ]);
+      const uintClearColor = new Uint32Array(4);
+      const intClearColor = new Int32Array(4);
+      const lightProbeGridUniforms = { textures: [], min: [], max: [], resolution: [] };
+      let currentRenderList = null;
+      let currentRenderState = null;
+      const renderListStack = [];
+      const renderStateStack = [];
+      let output = null;
+      this.domElement = canvas;
+      this.debug = {
+        /**
+         * Enables error checking and reporting when shader programs are being compiled.
+         * @type {boolean}
+         */
+        checkShaderErrors: true,
+        /**
+         * Diagnostics configuration for the shader generation. Only relevant for TSL.
+         * @type {Object}
+         * @property {boolean} keywords - Whether declaration names that collide with reserved keywords of the shading language should be renamed or not.
+         */
+        diagnostics: {
+          keywords: false
+        },
+        /**
+         * Callback for custom error reporting.
+         * @type {?Function}
+         */
+        onShaderError: null
+      };
+      this.autoClear = true;
+      this.autoClearColor = true;
+      this.autoClearDepth = true;
+      this.autoClearStencil = true;
+      this.sortObjects = true;
+      this.clippingPlanes = [];
+      this.localClippingEnabled = false;
+      this.toneMapping = NoToneMapping;
+      this.toneMappingExposure = 1;
+      this.transmissionResolutionScale = 1;
+      const _this = this;
+      let _isContextLost = false;
+      let _nodesHandler = null;
+      let _scratchFramebuffer = null;
+      let _srcFramebuffer = null;
+      let _dstFramebuffer = null;
+      this._outputColorSpace = SRGBColorSpace;
+      let _currentActiveCubeFace = 0;
+      let _currentActiveMipmapLevel = 0;
+      let _currentRenderTarget = null;
+      let _currentMaterialId = -1;
+      let _currentCamera = null;
+      const _currentViewport = new Vector4();
+      const _currentScissor = new Vector4();
+      let _currentScissorTest = null;
+      const _currentClearColor = new Color(0);
+      let _currentClearAlpha = 0;
+      let _width = canvas.width;
+      let _height = canvas.height;
+      let _pixelRatio = 1;
+      let _opaqueSort = null;
+      let _transparentSort = null;
+      const _viewport = new Vector4(0, 0, _width, _height);
+      const _scissor = new Vector4(0, 0, _width, _height);
+      let _scissorTest = false;
+      const _frustum2 = new Frustum();
+      const _frustumArray2 = new FrustumArray();
+      let _clippingEnabled = false;
+      let _localClippingEnabled = false;
+      const _projScreenMatrix3 = new Matrix4();
+      const _vector3 = new Vector3();
+      const _vector42 = new Vector4();
+      const _emptyScene = { background: null, fog: null, environment: null, overrideMaterial: null, isScene: true };
+      let _renderBackground = false;
+      function getTargetPixelRatio() {
+        return _currentRenderTarget === null ? _pixelRatio : 1;
+      }
+      let _gl = context;
+      function getContext(contextName, contextAttributes) {
+        return canvas.getContext(contextName, contextAttributes);
+      }
+      let extensions, capabilities, state, info;
+      let properties, textures, environments, attributes, geometries, objects;
+      let programCache, materials, renderLists, renderStates, clipping, shadowMap;
+      let background, morphtargets, bufferRenderer, indexedBufferRenderer;
+      let utils, bindingStates, uniformsGroups;
+      try {
+        const contextAttributes = {
+          alpha: true,
+          depth,
+          stencil,
+          antialias,
+          premultipliedAlpha,
+          preserveDrawingBuffer,
+          powerPreference,
+          failIfMajorPerformanceCaveat
+        };
+        if ("setAttribute" in canvas) canvas.setAttribute("data-engine", `three.js r${REVISION}`);
+        canvas.addEventListener("webglcontextlost", onContextLost, false);
+        canvas.addEventListener("webglcontextrestored", onContextRestore, false);
+        canvas.addEventListener("webglcontextcreationerror", onContextCreationError, false);
+        if (_gl === null) {
+          const contextName = "webgl2";
+          _gl = getContext(contextName, contextAttributes);
+          if (_gl === null) {
+            if (getContext(contextName)) {
+              throw new Error("THREE.WebGLRenderer: Error creating WebGL context with your selected attributes.");
+            } else {
+              throw new Error("THREE.WebGLRenderer: Error creating WebGL context.");
+            }
+          }
+        }
+        initGLContext();
