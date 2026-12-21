@@ -41,11 +41,10 @@ jobs:
           printf '%s' "$CERTIFICATE" | base64 --decode > "$CERT_PATH"
           printf '%s' "$PROFILE" | base64 --decode > "$PROFILE_PATH"
 
-          # Validate the PKCS#12 container and password before importing it.
+          # Validate the original PKCS#12 container and password.
           P12_LOG="$RUNNER_TEMP/p12-validation.log"
           if ! "$OPENSSL_BIN" pkcs12 -legacy -in "$CERT_PATH" -passin env:CERT_PASSWORD -info -noout >/dev/null 2>"$P12_LOG"; then
             echo "P12 validation failed. Safe OpenSSL diagnostic follows:"
-            # OpenSSL diagnostics do not contain the certificate password or Base64 secret.
             sed -E 's#(/Users/runner/[^ ]+)#<runner-path>#g' "$P12_LOG" | head -n 20
             if grep -Eqi 'mac verify error|invalid password|bad decrypt|maybe wrong password' "$P12_LOG"; then
               echo "Likely cause: the P12 password does not match this file."
@@ -56,12 +55,31 @@ jobs:
             fi
             exit 1
           fi
-          echo "P12 container and password validated."
+          echo "Original P12 container and password validated."
+
+          # Repackage for Apple's Keychain importer using broadly compatible PKCS#12 algorithms.
+          PEM_PATH="$RUNNER_TEMP/certificate.pem"
+          COMPAT_CERT_PATH="$RUNNER_TEMP/certificate-macos-compatible.p12"
+          chmod 600 "$CERT_PATH"
+          "$OPENSSL_BIN" pkcs12 -legacy -in "$CERT_PATH" -passin env:CERT_PASSWORD -nodes -out "$PEM_PATH"
+          chmod 600 "$PEM_PATH"
+          "$OPENSSL_BIN" pkcs12 -export -in "$PEM_PATH" -out "$COMPAT_CERT_PATH" \
+            -passout env:CERT_PASSWORD \
+            -keypbe PBE-SHA1-3DES \
+            -certpbe PBE-SHA1-3DES \
+            -macalg sha1
+          chmod 600 "$COMPAT_CERT_PATH"
+          rm -f "$PEM_PATH"
+          if ! "$OPENSSL_BIN" pkcs12 -in "$COMPAT_CERT_PATH" -passin env:CERT_PASSWORD -info -noout >/dev/null 2>&1; then
+            echo "The macOS-compatible P12 could not be validated."
+            exit 1
+          fi
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security import "$COMPAT_CERT_PATH" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          rm -f "$CERT_PATH" "$COMPAT_CERT_PATH"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
