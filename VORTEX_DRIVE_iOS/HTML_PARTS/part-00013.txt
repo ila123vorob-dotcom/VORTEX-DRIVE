@@ -1,0 +1,1000 @@
+     *
+     * @param {Vector3} min - The lower boundary of the box.
+     * @param {Vector3} max - The upper boundary of the box.
+     * @return {Box3} A reference to this bounding box.
+     */
+    set(min, max) {
+      this.min.copy(min);
+      this.max.copy(max);
+      return this;
+    }
+    /**
+     * Sets the upper and lower bounds of this box so it encloses the position data
+     * in the given array.
+     *
+     * @param {Array<number>} array - An array holding 3D position data.
+     * @return {Box3} A reference to this bounding box.
+     */
+    setFromArray(array) {
+      this.makeEmpty();
+      for (let i = 0, il = array.length; i < il; i += 3) {
+        this.expandByPoint(_vector$b.fromArray(array, i));
+      }
+      return this;
+    }
+    /**
+     * Sets the upper and lower bounds of this box so it encloses the position data
+     * in the given buffer attribute.
+     *
+     * @param {BufferAttribute} attribute - A buffer attribute holding 3D position data.
+     * @return {Box3} A reference to this bounding box.
+     */
+    setFromBufferAttribute(attribute) {
+      this.makeEmpty();
+      for (let i = 0, il = attribute.count; i < il; i++) {
+        this.expandByPoint(_vector$b.fromBufferAttribute(attribute, i));
+      }
+      return this;
+    }
+    /**
+     * Sets the upper and lower bounds of this box so it encloses the position data
+     * in the given array.
+     *
+     * @param {Array<Vector3>} points - An array holding 3D position data as instances of {@link Vector3}.
+     * @return {Box3} A reference to this bounding box.
+     */
+    setFromPoints(points) {
+      this.makeEmpty();
+      for (let i = 0, il = points.length; i < il; i++) {
+        this.expandByPoint(points[i]);
+      }
+      return this;
+    }
+    /**
+     * Centers this box on the given center vector and sets this box's width, height and
+     * depth to the given size values.
+     *
+     * @param {Vector3} center - The center of the box.
+     * @param {Vector3} size - The x, y and z dimensions of the box.
+     * @return {Box3} A reference to this bounding box.
+     */
+    setFromCenterAndSize(center, size) {
+      const halfSize = _vector$b.copy(size).multiplyScalar(0.5);
+      this.min.copy(center).sub(halfSize);
+      this.max.copy(center).add(halfSize);
+      return this;
+    }
+    /**
+     * Computes the world-axis-aligned bounding box for the given 3D object
+     * (including its children), accounting for the object's, and children's,
+     * world transforms. The function may result in a larger box than strictly necessary.
+     *
+     * Note: To compute the correct bounding box, make sure the given 3D object
+     * has an up-to-date world matrix that reflects the current transformation of its
+     * ancestor nodes. Call `object.updateWorldMatrix( true, false )` beforehand if
+     * you're unsure.
+     *
+     * @param {Object3D} object - The 3D object to compute the bounding box for.
+     * @param {boolean} [precise=false] - If set to `true`, the method computes the smallest
+     * world-axis-aligned bounding box at the expense of more computation.
+     * @return {Box3} A reference to this bounding box.
+     */
+    setFromObject(object, precise = false) {
+      this.makeEmpty();
+      return this.expandByObject(object, precise);
+    }
+    /**
+     * Returns a new box with copied values from this instance.
+     *
+     * @return {Box3} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+    /**
+     * Copies the values of the given box to this instance.
+     *
+     * @param {Box3} box - The box to copy.
+     * @return {Box3} A reference to this bounding box.
+     */
+    copy(box) {
+      this.min.copy(box.min);
+      this.max.copy(box.max);
+      return this;
+    }
+    /**
+     * Makes this box empty which means in encloses a zero space in 3D.
+     *
+     * @return {Box3} A reference to this bounding box.
+     */
+    makeEmpty() {
+      this.min.x = this.min.y = this.min.z = Infinity;
+      this.max.x = this.max.y = this.max.z = -Infinity;
+      return this;
+    }
+    /**
+     * Returns true if this box includes zero points within its bounds.
+     * Note that a box with equal lower and upper bounds still includes one
+     * point, the one both bounds share.
+     *
+     * @return {boolean} Whether this box is empty or not.
+     */
+    isEmpty() {
+      return this.max.x < this.min.x || this.max.y < this.min.y || this.max.z < this.min.z;
+    }
+    /**
+     * Returns the center point of this box.
+     *
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The center point.
+     */
+    getCenter(target) {
+      return this.isEmpty() ? target.set(0, 0, 0) : target.addVectors(this.min, this.max).multiplyScalar(0.5);
+    }
+    /**
+     * Returns the dimensions of this box.
+     *
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The size.
+     */
+    getSize(target) {
+      return this.isEmpty() ? target.set(0, 0, 0) : target.subVectors(this.max, this.min);
+    }
+    /**
+     * Expands the boundaries of this box to include the given point.
+     *
+     * @param {Vector3} point - The point that should be included by the bounding box.
+     * @return {Box3} A reference to this bounding box.
+     */
+    expandByPoint(point) {
+      this.min.min(point);
+      this.max.max(point);
+      return this;
+    }
+    /**
+     * Expands this box equilaterally by the given vector. The width of this
+     * box will be expanded by the x component of the vector in both
+     * directions. The height of this box will be expanded by the y component of
+     * the vector in both directions. The depth of this box will be
+     * expanded by the z component of the vector in both directions.
+     *
+     * @param {Vector3} vector - The vector that should expand the bounding box.
+     * @return {Box3} A reference to this bounding box.
+     */
+    expandByVector(vector) {
+      this.min.sub(vector);
+      this.max.add(vector);
+      return this;
+    }
+    /**
+     * Expands each dimension of the box by the given scalar. If negative, the
+     * dimensions of the box will be contracted.
+     *
+     * @param {number} scalar - The scalar value that should expand the bounding box.
+     * @return {Box3} A reference to this bounding box.
+     */
+    expandByScalar(scalar) {
+      this.min.addScalar(-scalar);
+      this.max.addScalar(scalar);
+      return this;
+    }
+    /**
+     * Expands the boundaries of this box to include the given 3D object and
+     * its children, accounting for the object's, and children's, world
+     * transforms. The function may result in a larger box than strictly
+     * necessary (unless the precise parameter is set to true).
+     *
+     * @param {Object3D} object - The 3D object that should expand the bounding box.
+     * @param {boolean} precise - If set to `true`, the method expands the bounding box
+     * as little as necessary at the expense of more computation.
+     * @return {Box3} A reference to this bounding box.
+     */
+    expandByObject(object, precise = false) {
+      object.updateWorldMatrix(false, false);
+      const geometry = object.geometry;
+      if (geometry !== void 0) {
+        const positionAttribute = geometry.getAttribute("position");
+        if (precise === true && positionAttribute !== void 0 && object.isInstancedMesh !== true && object.isBatchedMesh !== true) {
+          for (let i = 0, l = positionAttribute.count; i < l; i++) {
+            if (object.isMesh === true) {
+              object.getVertexPosition(i, _vector$b);
+            } else {
+              _vector$b.fromBufferAttribute(positionAttribute, i);
+            }
+            _vector$b.applyMatrix4(object.matrixWorld);
+            this.expandByPoint(_vector$b);
+          }
+        } else {
+          if (object.boundingBox !== void 0) {
+            if (object.boundingBox === null) {
+              object.computeBoundingBox();
+            }
+            _box$4.copy(object.boundingBox);
+          } else {
+            if (geometry.boundingBox === null) {
+              geometry.computeBoundingBox();
+            }
+            _box$4.copy(geometry.boundingBox);
+          }
+          _box$4.applyMatrix4(object.matrixWorld);
+          this.union(_box$4);
+        }
+      }
+      const children = object.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        this.expandByObject(children[i], precise);
+      }
+      return this;
+    }
+    /**
+     * Returns `true` if the given point lies within or on the boundaries of this box.
+     *
+     * @param {Vector3} point - The point to test.
+     * @return {boolean} Whether the bounding box contains the given point or not.
+     */
+    containsPoint(point) {
+      return point.x >= this.min.x && point.x <= this.max.x && point.y >= this.min.y && point.y <= this.max.y && point.z >= this.min.z && point.z <= this.max.z;
+    }
+    /**
+     * Returns `true` if this bounding box includes the entirety of the given bounding box.
+     * If this box and the given one are identical, this function also returns `true`.
+     *
+     * @param {Box3} box - The bounding box to test.
+     * @return {boolean} Whether the bounding box contains the given bounding box or not.
+     */
+    containsBox(box) {
+      return this.min.x <= box.min.x && box.max.x <= this.max.x && this.min.y <= box.min.y && box.max.y <= this.max.y && this.min.z <= box.min.z && box.max.z <= this.max.z;
+    }
+    /**
+     * Returns a point as a proportion of this box's width, height and depth.
+     *
+     * @param {Vector3} point - A point in 3D space.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} A point as a proportion of this box's width, height and depth.
+     */
+    getParameter(point, target) {
+      return target.set(
+        (point.x - this.min.x) / (this.max.x - this.min.x),
+        (point.y - this.min.y) / (this.max.y - this.min.y),
+        (point.z - this.min.z) / (this.max.z - this.min.z)
+      );
+    }
+    /**
+     * Returns `true` if the given bounding box intersects with this bounding box.
+     *
+     * @param {Box3} box - The bounding box to test.
+     * @return {boolean} Whether the given bounding box intersects with this bounding box.
+     */
+    intersectsBox(box) {
+      return box.max.x >= this.min.x && box.min.x <= this.max.x && box.max.y >= this.min.y && box.min.y <= this.max.y && box.max.z >= this.min.z && box.min.z <= this.max.z;
+    }
+    /**
+     * Returns `true` if the given bounding sphere intersects with this bounding box.
+     *
+     * @param {Sphere} sphere - The bounding sphere to test.
+     * @return {boolean} Whether the given bounding sphere intersects with this bounding box.
+     */
+    intersectsSphere(sphere) {
+      this.clampPoint(sphere.center, _vector$b);
+      return _vector$b.distanceToSquared(sphere.center) <= sphere.radius * sphere.radius;
+    }
+    /**
+     * Returns `true` if the given plane intersects with this bounding box.
+     *
+     * @param {Plane} plane - The plane to test.
+     * @return {boolean} Whether the given plane intersects with this bounding box.
+     */
+    intersectsPlane(plane) {
+      let min, max;
+      if (plane.normal.x > 0) {
+        min = plane.normal.x * this.min.x;
+        max = plane.normal.x * this.max.x;
+      } else {
+        min = plane.normal.x * this.max.x;
+        max = plane.normal.x * this.min.x;
+      }
+      if (plane.normal.y > 0) {
+        min += plane.normal.y * this.min.y;
+        max += plane.normal.y * this.max.y;
+      } else {
+        min += plane.normal.y * this.max.y;
+        max += plane.normal.y * this.min.y;
+      }
+      if (plane.normal.z > 0) {
+        min += plane.normal.z * this.min.z;
+        max += plane.normal.z * this.max.z;
+      } else {
+        min += plane.normal.z * this.max.z;
+        max += plane.normal.z * this.min.z;
+      }
+      return min <= -plane.constant && max >= -plane.constant;
+    }
+    /**
+     * Returns `true` if the given triangle intersects with this bounding box.
+     *
+     * @param {Triangle} triangle - The triangle to test.
+     * @return {boolean} Whether the given triangle intersects with this bounding box.
+     */
+    intersectsTriangle(triangle) {
+      if (this.isEmpty()) {
+        return false;
+      }
+      this.getCenter(_center);
+      _extents.subVectors(this.max, _center);
+      _v0$1.subVectors(triangle.a, _center);
+      _v1$4.subVectors(triangle.b, _center);
+      _v2$3.subVectors(triangle.c, _center);
+      _f0.subVectors(_v1$4, _v0$1);
+      _f1.subVectors(_v2$3, _v1$4);
+      _f2.subVectors(_v0$1, _v2$3);
+      let axes = [
+        0,
+        -_f0.z,
+        _f0.y,
+        0,
+        -_f1.z,
+        _f1.y,
+        0,
+        -_f2.z,
+        _f2.y,
+        _f0.z,
+        0,
+        -_f0.x,
+        _f1.z,
+        0,
+        -_f1.x,
+        _f2.z,
+        0,
+        -_f2.x,
+        -_f0.y,
+        _f0.x,
+        0,
+        -_f1.y,
+        _f1.x,
+        0,
+        -_f2.y,
+        _f2.x,
+        0
+      ];
+      if (!satForAxes(axes, _v0$1, _v1$4, _v2$3, _extents)) {
+        return false;
+      }
+      axes = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      if (!satForAxes(axes, _v0$1, _v1$4, _v2$3, _extents)) {
+        return false;
+      }
+      _triangleNormal.crossVectors(_f0, _f1);
+      axes = [_triangleNormal.x, _triangleNormal.y, _triangleNormal.z];
+      return satForAxes(axes, _v0$1, _v1$4, _v2$3, _extents);
+    }
+    /**
+     * Clamps the given point within the bounds of this box.
+     *
+     * @param {Vector3} point - The point to clamp.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The clamped point.
+     */
+    clampPoint(point, target) {
+      return target.copy(point).clamp(this.min, this.max);
+    }
+    /**
+     * Returns the euclidean distance from any edge of this box to the specified point. If
+     * the given point lies inside of this box, the distance will be `0`.
+     *
+     * @param {Vector3} point - The point to compute the distance to.
+     * @return {number} The euclidean distance.
+     */
+    distanceToPoint(point) {
+      return this.clampPoint(point, _vector$b).distanceTo(point);
+    }
+    /**
+     * Returns a bounding sphere that encloses this bounding box.
+     *
+     * @param {Sphere} target - The target sphere that is used to store the method's result.
+     * @return {Sphere} The bounding sphere that encloses this bounding box.
+     */
+    getBoundingSphere(target) {
+      if (this.isEmpty()) {
+        target.makeEmpty();
+      } else {
+        this.getCenter(target.center);
+        target.radius = this.getSize(_vector$b).length() * 0.5;
+      }
+      return target;
+    }
+    /**
+     * Computes the intersection of this bounding box and the given one, setting the upper
+     * bound of this box to the lesser of the two boxes' upper bounds and the
+     * lower bound of this box to the greater of the two boxes' lower bounds. If
+     * there's no overlap, makes this box empty.
+     *
+     * @param {Box3} box - The bounding box to intersect with.
+     * @return {Box3} A reference to this bounding box.
+     */
+    intersect(box) {
+      this.min.max(box.min);
+      this.max.min(box.max);
+      if (this.isEmpty()) this.makeEmpty();
+      return this;
+    }
+    /**
+     * Computes the union of this box and another and the given one, setting the upper
+     * bound of this box to the greater of the two boxes' upper bounds and the
+     * lower bound of this box to the lesser of the two boxes' lower bounds.
+     *
+     * @param {Box3} box - The bounding box that will be unioned with this instance.
+     * @return {Box3} A reference to this bounding box.
+     */
+    union(box) {
+      this.min.min(box.min);
+      this.max.max(box.max);
+      return this;
+    }
+    /**
+     * Transforms this bounding box by the given 4x4 transformation matrix.
+     *
+     * @param {Matrix4} matrix - The transformation matrix.
+     * @return {Box3} A reference to this bounding box.
+     */
+    applyMatrix4(matrix) {
+      if (this.isEmpty()) return this;
+      _points[0].set(this.min.x, this.min.y, this.min.z).applyMatrix4(matrix);
+      _points[1].set(this.min.x, this.min.y, this.max.z).applyMatrix4(matrix);
+      _points[2].set(this.min.x, this.max.y, this.min.z).applyMatrix4(matrix);
+      _points[3].set(this.min.x, this.max.y, this.max.z).applyMatrix4(matrix);
+      _points[4].set(this.max.x, this.min.y, this.min.z).applyMatrix4(matrix);
+      _points[5].set(this.max.x, this.min.y, this.max.z).applyMatrix4(matrix);
+      _points[6].set(this.max.x, this.max.y, this.min.z).applyMatrix4(matrix);
+      _points[7].set(this.max.x, this.max.y, this.max.z).applyMatrix4(matrix);
+      this.setFromPoints(_points);
+      return this;
+    }
+    /**
+     * Adds the given offset to both the upper and lower bounds of this bounding box,
+     * effectively moving it in 3D space.
+     *
+     * @param {Vector3} offset - The offset that should be used to translate the bounding box.
+     * @return {Box3} A reference to this bounding box.
+     */
+    translate(offset) {
+      this.min.add(offset);
+      this.max.add(offset);
+      return this;
+    }
+    /**
+     * Returns `true` if this bounding box is equal with the given one.
+     *
+     * @param {Box3} box - The box to test for equality.
+     * @return {boolean} Whether this bounding box is equal with the given one.
+     */
+    equals(box) {
+      return box.min.equals(this.min) && box.max.equals(this.max);
+    }
+    /**
+     * Returns a serialized structure of the bounding box.
+     *
+     * @return {Object} Serialized structure with fields representing the object state.
+     */
+    toJSON() {
+      return {
+        min: this.min.toArray(),
+        max: this.max.toArray()
+      };
+    }
+    /**
+     * Returns a serialized structure of the bounding box.
+     *
+     * @param {Object} json - The serialized json to set the box from.
+     * @return {Box3} A reference to this bounding box.
+     */
+    fromJSON(json) {
+      this.min.fromArray(json.min);
+      this.max.fromArray(json.max);
+      return this;
+    }
+  };
+  var _points = [
+    /* @__PURE__ */ new Vector3(),
+    /* @__PURE__ */ new Vector3(),
+    /* @__PURE__ */ new Vector3(),
+    /* @__PURE__ */ new Vector3(),
+    /* @__PURE__ */ new Vector3(),
+    /* @__PURE__ */ new Vector3(),
+    /* @__PURE__ */ new Vector3(),
+    /* @__PURE__ */ new Vector3()
+  ];
+  var _vector$b = /* @__PURE__ */ new Vector3();
+  var _box$4 = /* @__PURE__ */ new Box3();
+  var _v0$1 = /* @__PURE__ */ new Vector3();
+  var _v1$4 = /* @__PURE__ */ new Vector3();
+  var _v2$3 = /* @__PURE__ */ new Vector3();
+  var _f0 = /* @__PURE__ */ new Vector3();
+  var _f1 = /* @__PURE__ */ new Vector3();
+  var _f2 = /* @__PURE__ */ new Vector3();
+  var _center = /* @__PURE__ */ new Vector3();
+  var _extents = /* @__PURE__ */ new Vector3();
+  var _triangleNormal = /* @__PURE__ */ new Vector3();
+  var _testAxis = /* @__PURE__ */ new Vector3();
+  function satForAxes(axes, v0, v1, v2, extents) {
+    for (let i = 0, j = axes.length - 3; i <= j; i += 3) {
+      _testAxis.fromArray(axes, i);
+      const r = extents.x * Math.abs(_testAxis.x) + extents.y * Math.abs(_testAxis.y) + extents.z * Math.abs(_testAxis.z);
+      const p0 = v0.dot(_testAxis);
+      const p1 = v1.dot(_testAxis);
+      const p2 = v2.dot(_testAxis);
+      if (Math.max(-Math.max(p0, p1, p2), Math.min(p0, p1, p2)) > r) {
+        return false;
+      }
+    }
+    return true;
+  }
+  var _tables = /* @__PURE__ */ _generateTables();
+  function _generateTables() {
+    const buffer = new ArrayBuffer(4);
+    const floatView = new Float32Array(buffer);
+    const uint32View = new Uint32Array(buffer);
+    const baseTable = new Uint32Array(512);
+    const shiftTable = new Uint32Array(512);
+    for (let i = 0; i < 256; ++i) {
+      const e = i - 127;
+      if (e < -27) {
+        baseTable[i] = 0;
+        baseTable[i | 256] = 32768;
+        shiftTable[i] = 24;
+        shiftTable[i | 256] = 24;
+      } else if (e < -14) {
+        baseTable[i] = 1024 >> -e - 14;
+        baseTable[i | 256] = 1024 >> -e - 14 | 32768;
+        shiftTable[i] = -e - 1;
+        shiftTable[i | 256] = -e - 1;
+      } else if (e <= 15) {
+        baseTable[i] = e + 15 << 10;
+        baseTable[i | 256] = e + 15 << 10 | 32768;
+        shiftTable[i] = 13;
+        shiftTable[i | 256] = 13;
+      } else if (e < 128) {
+        baseTable[i] = 31744;
+        baseTable[i | 256] = 64512;
+        shiftTable[i] = 24;
+        shiftTable[i | 256] = 24;
+      } else {
+        baseTable[i] = 31744;
+        baseTable[i | 256] = 64512;
+        shiftTable[i] = 13;
+        shiftTable[i | 256] = 13;
+      }
+    }
+    const mantissaTable = new Uint32Array(2048);
+    const exponentTable = new Uint32Array(64);
+    const offsetTable = new Uint32Array(64);
+    for (let i = 1; i < 1024; ++i) {
+      let m = i << 13;
+      let e = 0;
+      while ((m & 8388608) === 0) {
+        m <<= 1;
+        e -= 8388608;
+      }
+      m &= -8388609;
+      e += 947912704;
+      mantissaTable[i] = m | e;
+    }
+    for (let i = 1024; i < 2048; ++i) {
+      mantissaTable[i] = 939524096 + (i - 1024 << 13);
+    }
+    for (let i = 1; i < 31; ++i) {
+      exponentTable[i] = i << 23;
+    }
+    exponentTable[31] = 1199570944;
+    exponentTable[32] = 2147483648;
+    for (let i = 33; i < 63; ++i) {
+      exponentTable[i] = 2147483648 + (i - 32 << 23);
+    }
+    exponentTable[63] = 3347054592;
+    for (let i = 1; i < 64; ++i) {
+      if (i !== 32) {
+        offsetTable[i] = 1024;
+      }
+    }
+    return {
+      floatView,
+      uint32View,
+      baseTable,
+      shiftTable,
+      mantissaTable,
+      exponentTable,
+      offsetTable
+    };
+  }
+  function toHalfFloat(val) {
+    if (Math.abs(val) > 65504) warn("DataUtils.toHalfFloat(): Value out of range.");
+    val = clamp(val, -65504, 65504);
+    _tables.floatView[0] = val;
+    const f = _tables.uint32View[0];
+    const e = f >> 23 & 511;
+    return _tables.baseTable[e] + ((f & 8388607) >> _tables.shiftTable[e]);
+  }
+  function fromHalfFloat(val) {
+    const m = val >> 10;
+    _tables.uint32View[0] = _tables.mantissaTable[_tables.offsetTable[m] + (val & 1023)] + _tables.exponentTable[m];
+    return _tables.floatView[0];
+  }
+  var DataUtils = class {
+    /**
+     * Returns a half precision floating point value (FP16) from the given single
+     * precision floating point value (FP32).
+     *
+     * @param {number} val - A single precision floating point value.
+     * @return {number} The FP16 value.
+     */
+    static toHalfFloat(val) {
+      return toHalfFloat(val);
+    }
+    /**
+     * Returns a single precision floating point value (FP32) from the given half
+     * precision floating point value (FP16).
+     *
+     * @param {number} val - A half precision floating point value.
+     * @return {number} The FP32 value.
+     */
+    static fromHalfFloat(val) {
+      return fromHalfFloat(val);
+    }
+  };
+  var _vector$a = /* @__PURE__ */ new Vector3();
+  var _vector2$1 = /* @__PURE__ */ new Vector2();
+  var _id$2 = 0;
+  var BufferAttribute = class extends EventDispatcher {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {TypedArray} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized = false) {
+      super();
+      if (Array.isArray(array)) {
+        throw new TypeError("THREE.BufferAttribute: array should be a Typed Array.");
+      }
+      this.isBufferAttribute = true;
+      Object.defineProperty(this, "id", { value: _id$2++ });
+      this.name = "";
+      this.array = array;
+      this.itemSize = itemSize;
+      this.count = array !== void 0 ? array.length / itemSize : 0;
+      this.normalized = normalized;
+      this.usage = StaticDrawUsage;
+      this.updateRanges = [];
+      this.gpuType = FloatType;
+      this.version = 0;
+      this._normalizationScale = array !== void 0 ? getNormalizationScale(array) : void 0;
+    }
+    /**
+     * A callback function that is executed after the renderer has transferred the attribute
+     * array data to the GPU.
+     */
+    onUploadCallback() {
+    }
+    /**
+     * Flag to indicate that this attribute has changed and should be re-sent to
+     * the GPU. Set this to `true` when you modify the value of the array.
+     *
+     * @type {number}
+     * @default false
+     * @param {boolean} value
+     */
+    set needsUpdate(value) {
+      if (value === true) this.version++;
+    }
+    /**
+     * Sets the usage of this buffer attribute.
+     *
+     * @param {(StaticDrawUsage|DynamicDrawUsage|StreamDrawUsage|StaticReadUsage|DynamicReadUsage|StreamReadUsage|StaticCopyUsage|DynamicCopyUsage|StreamCopyUsage)} value - The usage to set.
+     * @return {BufferAttribute} A reference to this buffer attribute.
+     */
+    setUsage(value) {
+      this.usage = value;
+      return this;
+    }
+    /**
+     * Adds a range of data in the data array to be updated on the GPU.
+     *
+     * @param {number} start - Position at which to start update.
+     * @param {number} count - The number of components to update.
+     */
+    addUpdateRange(start, count) {
+      this.updateRanges.push({ start, count });
+    }
+    /**
+     * Clears the update ranges.
+     */
+    clearUpdateRanges() {
+      this.updateRanges.length = 0;
+    }
+    /**
+     * Copies the values of the given buffer attribute to this instance.
+     *
+     * @param {BufferAttribute} source - The buffer attribute to copy.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    copy(source) {
+      this.name = source.name;
+      this.array = new source.array.constructor(source.array);
+      this.itemSize = source.itemSize;
+      this.count = source.count;
+      this.normalized = source.normalized;
+      this.usage = source.usage;
+      this.gpuType = source.gpuType;
+      this._normalizationScale = source._normalizationScale;
+      return this;
+    }
+    /**
+     * Copies a vector from the given buffer attribute to this one. The start
+     * and destination position in the attribute buffers are represented by the
+     * given indices.
+     *
+     * @param {number} index1 - The destination index into this buffer attribute.
+     * @param {BufferAttribute} attribute - The buffer attribute to copy from.
+     * @param {number} index2 - The source index into the given buffer attribute.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    copyAt(index1, attribute, index2) {
+      index1 *= this.itemSize;
+      index2 *= attribute.itemSize;
+      for (let i = 0, l = this.itemSize; i < l; i++) {
+        this.array[index1 + i] = attribute.array[index2 + i];
+      }
+      return this;
+    }
+    /**
+     * Copies the given array data into this buffer attribute.
+     *
+     * @param {(TypedArray|Array)} array - The array to copy.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    copyArray(array) {
+      this.array.set(array);
+      return this;
+    }
+    /**
+     * Applies the given 3x3 matrix to the given attribute. Works with
+     * item size `2` and `3`.
+     *
+     * @param {Matrix3} m - The matrix to apply.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    applyMatrix3(m) {
+      if (this.itemSize === 2) {
+        for (let i = 0, l = this.count; i < l; i++) {
+          _vector2$1.fromBufferAttribute(this, i);
+          _vector2$1.applyMatrix3(m);
+          this.setXY(i, _vector2$1.x, _vector2$1.y);
+        }
+      } else if (this.itemSize === 3) {
+        for (let i = 0, l = this.count; i < l; i++) {
+          _vector$a.fromBufferAttribute(this, i);
+          _vector$a.applyMatrix3(m);
+          this.setXYZ(i, _vector$a.x, _vector$a.y, _vector$a.z);
+        }
+      }
+      return this;
+    }
+    /**
+     * Applies the given 4x4 matrix to the given attribute. Only works with
+     * item size `3`.
+     *
+     * @param {Matrix4} m - The matrix to apply.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    applyMatrix4(m) {
+      for (let i = 0, l = this.count; i < l; i++) {
+        _vector$a.fromBufferAttribute(this, i);
+        _vector$a.applyMatrix4(m);
+        this.setXYZ(i, _vector$a.x, _vector$a.y, _vector$a.z);
+      }
+      return this;
+    }
+    /**
+     * Applies the given 3x3 normal matrix to the given attribute. Only works with
+     * item size `3`.
+     *
+     * @param {Matrix3} m - The normal matrix to apply.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    applyNormalMatrix(m) {
+      for (let i = 0, l = this.count; i < l; i++) {
+        _vector$a.fromBufferAttribute(this, i);
+        _vector$a.applyNormalMatrix(m);
+        this.setXYZ(i, _vector$a.x, _vector$a.y, _vector$a.z);
+      }
+      return this;
+    }
+    /**
+     * Applies the given 4x4 matrix to the given attribute. Only works with
+     * item size `3` and with direction vectors.
+     *
+     * @param {Matrix4} m - The matrix to apply.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    transformDirection(m) {
+      for (let i = 0, l = this.count; i < l; i++) {
+        _vector$a.fromBufferAttribute(this, i);
+        _vector$a.transformDirection(m);
+        this.setXYZ(i, _vector$a.x, _vector$a.y, _vector$a.z);
+      }
+      return this;
+    }
+    /**
+     * Sets the given array data in the buffer attribute.
+     *
+     * @param {(TypedArray|Array)} value - The array data to set.
+     * @param {number} [offset=0] - The offset in this buffer attribute's array.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    set(value, offset = 0) {
+      this.array.set(value, offset);
+      return this;
+    }
+    /**
+     * Returns the given component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} component - The component index.
+     * @return {number} The returned value.
+     */
+    getComponent(index, component) {
+      let value = this.array[index * this.itemSize + component];
+      if (this.normalized) value = this._denormalize(value);
+      return value;
+    }
+    /**
+     * Sets the given value to the given component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} component - The component index.
+     * @param {number} value - The value to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setComponent(index, component, value) {
+      if (this.normalized) value = this._normalize(value);
+      this.array[index * this.itemSize + component] = value;
+      return this;
+    }
+    /**
+     * Returns the x component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @return {number} The x component.
+     */
+    getX(index) {
+      let x = this.array[index * this.itemSize];
+      if (this.normalized) x = this._denormalize(x);
+      return x;
+    }
+    /**
+     * Sets the x component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} x - The value to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setX(index, x) {
+      if (this.normalized) x = this._normalize(x);
+      this.array[index * this.itemSize] = x;
+      return this;
+    }
+    /**
+     * Returns the y component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @return {number} The y component.
+     */
+    getY(index) {
+      let y = this.array[index * this.itemSize + 1];
+      if (this.normalized) y = this._denormalize(y);
+      return y;
+    }
+    /**
+     * Sets the y component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} y - The value to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setY(index, y) {
+      if (this.normalized) y = this._normalize(y);
+      this.array[index * this.itemSize + 1] = y;
+      return this;
+    }
+    /**
+     * Returns the z component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @return {number} The z component.
+     */
+    getZ(index) {
+      let z = this.array[index * this.itemSize + 2];
+      if (this.normalized) z = this._denormalize(z);
+      return z;
+    }
+    /**
+     * Sets the z component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} z - The value to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setZ(index, z) {
+      if (this.normalized) z = this._normalize(z);
+      this.array[index * this.itemSize + 2] = z;
+      return this;
+    }
+    /**
+     * Returns the w component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @return {number} The w component.
+     */
+    getW(index) {
+      let w = this.array[index * this.itemSize + 3];
+      if (this.normalized) w = this._denormalize(w);
+      return w;
+    }
+    /**
+     * Sets the w component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} w - The value to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setW(index, w) {
+      if (this.normalized) w = this._normalize(w);
+      this.array[index * this.itemSize + 3] = w;
+      return this;
+    }
+    /**
+     * Sets the x and y component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} x - The value for the x component to set.
+     * @param {number} y - The value for the y component to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setXY(index, x, y) {
+      index *= this.itemSize;
+      if (this.normalized) {
+        x = this._normalize(x);
+        y = this._normalize(y);
+      }
+      this.array[index + 0] = x;
+      this.array[index + 1] = y;
+      return this;
+    }
+    /**
+     * Sets the x, y and z component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} x - The value for the x component to set.
+     * @param {number} y - The value for the y component to set.
+     * @param {number} z - The value for the z component to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setXYZ(index, x, y, z) {
+      index *= this.itemSize;
+      if (this.normalized) {
+        x = this._normalize(x);
+        y = this._normalize(y);
+        z = this._normalize(z);
+      }
+      this.array[index + 0] = x;
+      this.array[index + 1] = y;
+      this.array[index + 2] = z;
+      return this;
+    }
+    /**
+     * Sets the x, y, z and w component of the vector at the given index.
+     *
+     * @param {number} index - The index into the buffer attribute.
+     * @param {number} x - The value for the x component to set.
+     * @param {number} y - The value for the y component to set.
+     * @param {number} z - The value for the z component to set.
