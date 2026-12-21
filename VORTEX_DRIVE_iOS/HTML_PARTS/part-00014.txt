@@ -1,0 +1,1000 @@
+     * @param {number} w - The value for the w component to set.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    setXYZW(index, x, y, z, w) {
+      index *= this.itemSize;
+      if (this.normalized) {
+        x = this._normalize(x);
+        y = this._normalize(y);
+        z = this._normalize(z);
+        w = this._normalize(w);
+      }
+      this.array[index + 0] = x;
+      this.array[index + 1] = y;
+      this.array[index + 2] = z;
+      this.array[index + 3] = w;
+      return this;
+    }
+    /**
+     * Sets the given callback function that is executed after the Renderer has transferred
+     * the attribute array data to the GPU. Can be used to perform clean-up operations after
+     * the upload when attribute data are not needed anymore on the CPU side.
+     *
+     * @param {Function} callback - The `onUpload()` callback.
+     * @return {BufferAttribute} A reference to this instance.
+     */
+    onUpload(callback) {
+      this.onUploadCallback = callback;
+      return this;
+    }
+    /**
+     * Returns a new buffer attribute with copied values from this instance.
+     *
+     * @return {BufferAttribute} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor(this.array, this.itemSize).copy(this);
+    }
+    /**
+     * Serializes the buffer attribute into JSON.
+     *
+     * @return {Object} A JSON object representing the serialized buffer attribute.
+     */
+    toJSON() {
+      const data = {
+        itemSize: this.itemSize,
+        type: this.array.constructor.name,
+        array: Array.from(this.array),
+        normalized: this.normalized
+      };
+      data.name = this.name;
+      data.usage = this.usage;
+      data.gpuType = this.gpuType;
+      return data;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Available only in {@link WebGPURenderer}.
+     */
+    dispose() {
+      this.dispatchEvent({ type: "dispose" });
+    }
+    /**
+     * Denormalizes the value using cached normalization factor.
+     *
+     * @private
+     */
+    _denormalize(value) {
+      const scale = this._normalizationScale;
+      return scale !== void 0 ? Math.max(value / scale, -1) : denormalize(value, this.array);
+    }
+    /**
+     * Normalizes the value using cached normalization factor.
+     *
+     * @private
+     */
+    _normalize(value) {
+      const scale = this._normalizationScale;
+      return scale !== void 0 ? Math.round(value * scale) : normalize(value, this.array);
+    }
+  };
+  var Int8BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Int8Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Int8Array(array), itemSize, normalized);
+    }
+  };
+  var Uint8BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Uint8Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Uint8Array(array), itemSize, normalized);
+    }
+  };
+  var Uint8ClampedBufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Uint8ClampedArray)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Uint8ClampedArray(array), itemSize, normalized);
+    }
+  };
+  var Int16BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Int16Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Int16Array(array), itemSize, normalized);
+    }
+  };
+  var Uint16BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Uint16Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Uint16Array(array), itemSize, normalized);
+    }
+  };
+  var Int32BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Int32Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Int32Array(array), itemSize, normalized);
+    }
+  };
+  var Uint32BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Uint32Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Uint32Array(array), itemSize, normalized);
+    }
+  };
+  var Float16BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Uint16Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Uint16Array(array), itemSize, normalized);
+      this.isFloat16BufferAttribute = true;
+    }
+    getX(index) {
+      let x = fromHalfFloat(this.array[index * this.itemSize]);
+      if (this.normalized) x = denormalize(x, this.array);
+      return x;
+    }
+    setX(index, x) {
+      if (this.normalized) x = normalize(x, this.array);
+      this.array[index * this.itemSize] = toHalfFloat(x);
+      return this;
+    }
+    getY(index) {
+      let y = fromHalfFloat(this.array[index * this.itemSize + 1]);
+      if (this.normalized) y = denormalize(y, this.array);
+      return y;
+    }
+    setY(index, y) {
+      if (this.normalized) y = normalize(y, this.array);
+      this.array[index * this.itemSize + 1] = toHalfFloat(y);
+      return this;
+    }
+    getZ(index) {
+      let z = fromHalfFloat(this.array[index * this.itemSize + 2]);
+      if (this.normalized) z = denormalize(z, this.array);
+      return z;
+    }
+    setZ(index, z) {
+      if (this.normalized) z = normalize(z, this.array);
+      this.array[index * this.itemSize + 2] = toHalfFloat(z);
+      return this;
+    }
+    getW(index) {
+      let w = fromHalfFloat(this.array[index * this.itemSize + 3]);
+      if (this.normalized) w = denormalize(w, this.array);
+      return w;
+    }
+    setW(index, w) {
+      if (this.normalized) w = normalize(w, this.array);
+      this.array[index * this.itemSize + 3] = toHalfFloat(w);
+      return this;
+    }
+    setXY(index, x, y) {
+      index *= this.itemSize;
+      if (this.normalized) {
+        x = normalize(x, this.array);
+        y = normalize(y, this.array);
+      }
+      this.array[index + 0] = toHalfFloat(x);
+      this.array[index + 1] = toHalfFloat(y);
+      return this;
+    }
+    setXYZ(index, x, y, z) {
+      index *= this.itemSize;
+      if (this.normalized) {
+        x = normalize(x, this.array);
+        y = normalize(y, this.array);
+        z = normalize(z, this.array);
+      }
+      this.array[index + 0] = toHalfFloat(x);
+      this.array[index + 1] = toHalfFloat(y);
+      this.array[index + 2] = toHalfFloat(z);
+      return this;
+    }
+    setXYZW(index, x, y, z, w) {
+      index *= this.itemSize;
+      if (this.normalized) {
+        x = normalize(x, this.array);
+        y = normalize(y, this.array);
+        z = normalize(z, this.array);
+        w = normalize(w, this.array);
+      }
+      this.array[index + 0] = toHalfFloat(x);
+      this.array[index + 1] = toHalfFloat(y);
+      this.array[index + 2] = toHalfFloat(z);
+      this.array[index + 3] = toHalfFloat(w);
+      return this;
+    }
+  };
+  var Float32BufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new buffer attribute.
+     *
+     * @param {(Array<number>|Float32Array)} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     */
+    constructor(array, itemSize, normalized) {
+      super(new Float32Array(array), itemSize, normalized);
+    }
+  };
+  var _box$3 = /* @__PURE__ */ new Box3();
+  var _v1$3 = /* @__PURE__ */ new Vector3();
+  var _v2$2 = /* @__PURE__ */ new Vector3();
+  var Sphere = class {
+    /**
+     * Constructs a new sphere.
+     *
+     * @param {Vector3} [center=(0,0,0)] - The center of the sphere
+     * @param {number} [radius=-1] - The radius of the sphere.
+     */
+    constructor(center = new Vector3(), radius = -1) {
+      this.isSphere = true;
+      this.center = center;
+      this.radius = radius;
+    }
+    /**
+     * Sets the sphere's components by copying the given values.
+     *
+     * @param {Vector3} center - The center.
+     * @param {number} radius - The radius.
+     * @return {Sphere} A reference to this sphere.
+     */
+    set(center, radius) {
+      this.center.copy(center);
+      this.radius = radius;
+      return this;
+    }
+    /**
+     * Computes the minimum bounding sphere for list of points.
+     * If the optional center point is given, it is used as the sphere's
+     * center. Otherwise, the center of the axis-aligned bounding box
+     * encompassing the points is calculated.
+     *
+     * @param {Array<Vector3>} points - A list of points in 3D space.
+     * @param {Vector3} [optionalCenter] - The center of the sphere.
+     * @return {Sphere} A reference to this sphere.
+     */
+    setFromPoints(points, optionalCenter) {
+      const center = this.center;
+      if (optionalCenter !== void 0) {
+        center.copy(optionalCenter);
+      } else {
+        _box$3.setFromPoints(points).getCenter(center);
+      }
+      let maxRadiusSq = 0;
+      for (let i = 0, il = points.length; i < il; i++) {
+        maxRadiusSq = Math.max(maxRadiusSq, center.distanceToSquared(points[i]));
+      }
+      this.radius = Math.sqrt(maxRadiusSq);
+      return this;
+    }
+    /**
+     * Copies the values of the given sphere to this instance.
+     *
+     * @param {Sphere} sphere - The sphere to copy.
+     * @return {Sphere} A reference to this sphere.
+     */
+    copy(sphere) {
+      this.center.copy(sphere.center);
+      this.radius = sphere.radius;
+      return this;
+    }
+    /**
+     * Returns `true` if the sphere is empty (the radius set to a negative number).
+     *
+     * Spheres with a radius of `0` contain only their center point and are not
+     * considered to be empty.
+     *
+     * @return {boolean} Whether this sphere is empty or not.
+     */
+    isEmpty() {
+      return this.radius < 0;
+    }
+    /**
+     * Makes this sphere empty which means in encloses a zero space in 3D.
+     *
+     * @return {Sphere} A reference to this sphere.
+     */
+    makeEmpty() {
+      this.center.set(0, 0, 0);
+      this.radius = -1;
+      return this;
+    }
+    /**
+     * Returns `true` if this sphere contains the given point inclusive of
+     * the surface of the sphere.
+     *
+     * @param {Vector3} point - The point to check.
+     * @return {boolean} Whether this sphere contains the given point or not.
+     */
+    containsPoint(point) {
+      return point.distanceToSquared(this.center) <= this.radius * this.radius;
+    }
+    /**
+     * Returns the closest distance from the boundary of the sphere to the
+     * given point. If the sphere contains the point, the distance will
+     * be negative.
+     *
+     * @param {Vector3} point - The point to compute the distance to.
+     * @return {number} The distance to the point.
+     */
+    distanceToPoint(point) {
+      return point.distanceTo(this.center) - this.radius;
+    }
+    /**
+     * Returns `true` if this sphere intersects with the given one.
+     *
+     * @param {Sphere} sphere - The sphere to test.
+     * @return {boolean} Whether this sphere intersects with the given one or not.
+     */
+    intersectsSphere(sphere) {
+      const radiusSum = this.radius + sphere.radius;
+      return sphere.center.distanceToSquared(this.center) <= radiusSum * radiusSum;
+    }
+    /**
+     * Returns `true` if this sphere intersects with the given box.
+     *
+     * @param {Box3} box - The box to test.
+     * @return {boolean} Whether this sphere intersects with the given box or not.
+     */
+    intersectsBox(box) {
+      return box.intersectsSphere(this);
+    }
+    /**
+     * Returns `true` if this sphere intersects with the given plane.
+     *
+     * @param {Plane} plane - The plane to test.
+     * @return {boolean} Whether this sphere intersects with the given plane or not.
+     */
+    intersectsPlane(plane) {
+      return Math.abs(plane.distanceToPoint(this.center)) <= this.radius;
+    }
+    /**
+     * Clamps a point within the sphere. If the point is outside the sphere, it
+     * will clamp it to the closest point on the edge of the sphere. Points
+     * already inside the sphere will not be affected.
+     *
+     * @param {Vector3} point - The plane to clamp.
+     * @param {Vector3} target - The target vector that is used to store the method's result.
+     * @return {Vector3} The clamped point.
+     */
+    clampPoint(point, target) {
+      const deltaLengthSq = this.center.distanceToSquared(point);
+      target.copy(point);
+      if (deltaLengthSq > this.radius * this.radius) {
+        target.sub(this.center).normalize();
+        target.multiplyScalar(this.radius).add(this.center);
+      }
+      return target;
+    }
+    /**
+     * Returns a bounding box that encloses this sphere.
+     *
+     * @param {Box3} target - The target box that is used to store the method's result.
+     * @return {Box3} The bounding box that encloses this sphere.
+     */
+    getBoundingBox(target) {
+      if (this.isEmpty()) {
+        target.makeEmpty();
+        return target;
+      }
+      target.set(this.center, this.center);
+      target.expandByScalar(this.radius);
+      return target;
+    }
+    /**
+     * Transforms this sphere with the given 4x4 transformation matrix.
+     *
+     * @param {Matrix4} matrix - The transformation matrix.
+     * @return {Sphere} A reference to this sphere.
+     */
+    applyMatrix4(matrix) {
+      this.center.applyMatrix4(matrix);
+      this.radius = this.radius * matrix.getMaxScaleOnAxis();
+      return this;
+    }
+    /**
+     * Translates the sphere's center by the given offset.
+     *
+     * @param {Vector3} offset - The offset.
+     * @return {Sphere} A reference to this sphere.
+     */
+    translate(offset) {
+      this.center.add(offset);
+      return this;
+    }
+    /**
+     * Expands the boundaries of this sphere to include the given point.
+     *
+     * @param {Vector3} point - The point to include.
+     * @return {Sphere} A reference to this sphere.
+     */
+    expandByPoint(point) {
+      if (this.isEmpty()) {
+        this.center.copy(point);
+        this.radius = 0;
+        return this;
+      }
+      _v1$3.subVectors(point, this.center);
+      const lengthSq = _v1$3.lengthSq();
+      if (lengthSq > this.radius * this.radius) {
+        const length = Math.sqrt(lengthSq);
+        const delta = (length - this.radius) * 0.5;
+        this.center.addScaledVector(_v1$3, delta / length);
+        this.radius += delta;
+      }
+      return this;
+    }
+    /**
+     * Expands this sphere to enclose both the original sphere and the given sphere.
+     *
+     * @param {Sphere} sphere - The sphere to include.
+     * @return {Sphere} A reference to this sphere.
+     */
+    union(sphere) {
+      if (sphere.isEmpty()) {
+        return this;
+      }
+      if (this.isEmpty()) {
+        this.copy(sphere);
+        return this;
+      }
+      if (this.center.equals(sphere.center) === true) {
+        this.radius = Math.max(this.radius, sphere.radius);
+      } else {
+        _v2$2.subVectors(sphere.center, this.center).setLength(sphere.radius);
+        this.expandByPoint(_v1$3.copy(sphere.center).add(_v2$2));
+        this.expandByPoint(_v1$3.copy(sphere.center).sub(_v2$2));
+      }
+      return this;
+    }
+    /**
+     * Returns `true` if this sphere is equal with the given one.
+     *
+     * @param {Sphere} sphere - The sphere to test for equality.
+     * @return {boolean} Whether this bounding sphere is equal with the given one.
+     */
+    equals(sphere) {
+      return sphere.center.equals(this.center) && sphere.radius === this.radius;
+    }
+    /**
+     * Returns a new sphere with copied values from this instance.
+     *
+     * @return {Sphere} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+    /**
+     * Returns a serialized structure of the bounding sphere.
+     *
+     * @return {Object} Serialized structure with fields representing the object state.
+     */
+    toJSON() {
+      return {
+        radius: this.radius,
+        center: this.center.toArray()
+      };
+    }
+    /**
+     * Returns a serialized structure of the bounding sphere.
+     *
+     * @param {Object} json - The serialized json to set the sphere from.
+     * @return {Sphere} A reference to this bounding sphere.
+     */
+    fromJSON(json) {
+      this.radius = json.radius;
+      this.center.fromArray(json.center);
+      return this;
+    }
+  };
+  var _id$1 = 0;
+  var _m1 = /* @__PURE__ */ new Matrix4();
+  var _obj = /* @__PURE__ */ new Object3D();
+  var _offset = /* @__PURE__ */ new Vector3();
+  var _box$2 = /* @__PURE__ */ new Box3();
+  var _boxMorphTargets = /* @__PURE__ */ new Box3();
+  var _vector$9 = /* @__PURE__ */ new Vector3();
+  var BufferGeometry = class _BufferGeometry extends EventDispatcher {
+    /**
+     * Constructs a new geometry.
+     */
+    constructor() {
+      super();
+      this.isBufferGeometry = true;
+      Object.defineProperty(this, "id", { value: _id$1++ });
+      this.uuid = generateUUID();
+      this.name = "";
+      this.type = "BufferGeometry";
+      this.index = null;
+      this.indirect = null;
+      this.indirectOffset = 0;
+      this.attributes = {};
+      this.morphAttributes = {};
+      this.morphTargetsRelative = false;
+      this.groups = [];
+      this.boundingBox = null;
+      this.boundingSphere = null;
+      this.drawRange = { start: 0, count: Infinity };
+      this.userData = {};
+      this._transformed = false;
+    }
+    /**
+     * Returns the index of this geometry.
+     *
+     * @return {?BufferAttribute} The index. Returns `null` if no index is defined.
+     */
+    getIndex() {
+      return this.index;
+    }
+    /**
+     * Sets the given index to this geometry.
+     *
+     * @param {Array<number>|BufferAttribute} index - The index to set.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    setIndex(index) {
+      if (Array.isArray(index)) {
+        this.index = new (arrayNeedsUint32(index) ? Uint32BufferAttribute : Uint16BufferAttribute)(index, 1);
+      } else {
+        this.index = index;
+      }
+      return this;
+    }
+    /**
+     * Sets the given indirect attribute to this geometry.
+     *
+     * @param {BufferAttribute} indirect - The attribute holding indirect draw calls.
+     * @param {number|Array<number>} [indirectOffset=0] - The offset, in bytes, into the indirect drawing buffer where the value data begins. If an array is provided, multiple indirect draw calls will be made for each offset.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    setIndirect(indirect, indirectOffset = 0) {
+      this.indirect = indirect;
+      this.indirectOffset = indirectOffset;
+      return this;
+    }
+    /**
+     * Returns the indirect attribute of this geometry.
+     *
+     * @return {?BufferAttribute} The indirect attribute. Returns `null` if no indirect attribute is defined.
+     */
+    getIndirect() {
+      return this.indirect;
+    }
+    /**
+     * Returns the buffer attribute for the given name.
+     *
+     * @param {string} name - The attribute name.
+     * @return {BufferAttribute|InterleavedBufferAttribute|undefined} The buffer attribute.
+     * Returns `undefined` if not attribute has been found.
+     */
+    getAttribute(name) {
+      return this.attributes[name];
+    }
+    /**
+     * Sets the given attribute for the given name.
+     *
+     * @param {string} name - The attribute name.
+     * @param {BufferAttribute|InterleavedBufferAttribute} attribute - The attribute to set.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    setAttribute(name, attribute) {
+      this.attributes[name] = attribute;
+      return this;
+    }
+    /**
+     * Deletes the attribute for the given name.
+     *
+     * @param {string} name - The attribute name to delete.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    deleteAttribute(name) {
+      delete this.attributes[name];
+      return this;
+    }
+    /**
+     * Returns `true` if this geometry has an attribute for the given name.
+     *
+     * @param {string} name - The attribute name.
+     * @return {boolean} Whether this geometry has an attribute for the given name or not.
+     */
+    hasAttribute(name) {
+      return this.attributes[name] !== void 0;
+    }
+    /**
+     * Adds a group to this geometry.
+     *
+     * @param {number} start - The first element in this draw call. That is the first
+     * vertex for non-indexed geometry, otherwise the first triangle index.
+     * @param {number} count - Specifies how many vertices (or indices) are part of this group.
+     * @param {number} [materialIndex=0] - The material array index to use.
+     */
+    addGroup(start, count, materialIndex = 0) {
+      this.groups.push({
+        start,
+        count,
+        materialIndex
+      });
+    }
+    /**
+     * Clears all groups.
+     */
+    clearGroups() {
+      this.groups = [];
+    }
+    /**
+     * Sets the draw range for this geometry.
+     *
+     * @param {number} start - The first vertex for non-indexed geometry, otherwise the first triangle index.
+     * @param {number} count - For non-indexed BufferGeometry, `count` is the number of vertices to render.
+     * For indexed BufferGeometry, `count` is the number of indices to render.
+     */
+    setDrawRange(start, count) {
+      this.drawRange.start = start;
+      this.drawRange.count = count;
+    }
+    /**
+     * Applies the given 4x4 transformation matrix to the geometry.
+     *
+     * @param {Matrix4} matrix - The matrix to apply.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    applyMatrix4(matrix) {
+      const position = this.attributes.position;
+      if (position !== void 0) {
+        position.applyMatrix4(matrix);
+        position.needsUpdate = true;
+      }
+      const normal = this.attributes.normal;
+      if (normal !== void 0) {
+        const normalMatrix = new Matrix3().getNormalMatrix(matrix);
+        normal.applyNormalMatrix(normalMatrix);
+        normal.needsUpdate = true;
+      }
+      const tangent = this.attributes.tangent;
+      if (tangent !== void 0) {
+        tangent.transformDirection(matrix);
+        tangent.needsUpdate = true;
+      }
+      if (this.boundingBox !== null) {
+        this.computeBoundingBox();
+      }
+      if (this.boundingSphere !== null) {
+        this.computeBoundingSphere();
+      }
+      this._transformed = true;
+      return this;
+    }
+    /**
+     * Applies the rotation represented by the Quaternion to the geometry.
+     *
+     * @param {Quaternion} q - The Quaternion to apply.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    applyQuaternion(q) {
+      _m1.makeRotationFromQuaternion(q);
+      this.applyMatrix4(_m1);
+      return this;
+    }
+    /**
+     * Rotates the geometry about the X axis. This is typically done as a one time
+     * operation, and not during a loop. Use {@link Object3D#rotation} for typical
+     * real-time mesh rotation.
+     *
+     * @param {number} angle - The angle in radians.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    rotateX(angle) {
+      _m1.makeRotationX(angle);
+      this.applyMatrix4(_m1);
+      return this;
+    }
+    /**
+     * Rotates the geometry about the Y axis. This is typically done as a one time
+     * operation, and not during a loop. Use {@link Object3D#rotation} for typical
+     * real-time mesh rotation.
+     *
+     * @param {number} angle - The angle in radians.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    rotateY(angle) {
+      _m1.makeRotationY(angle);
+      this.applyMatrix4(_m1);
+      return this;
+    }
+    /**
+     * Rotates the geometry about the Z axis. This is typically done as a one time
+     * operation, and not during a loop. Use {@link Object3D#rotation} for typical
+     * real-time mesh rotation.
+     *
+     * @param {number} angle - The angle in radians.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    rotateZ(angle) {
+      _m1.makeRotationZ(angle);
+      this.applyMatrix4(_m1);
+      return this;
+    }
+    /**
+     * Translates the geometry. This is typically done as a one time
+     * operation, and not during a loop. Use {@link Object3D#position} for typical
+     * real-time mesh rotation.
+     *
+     * @param {number} x - The x offset.
+     * @param {number} y - The y offset.
+     * @param {number} z - The z offset.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    translate(x, y, z) {
+      _m1.makeTranslation(x, y, z);
+      this.applyMatrix4(_m1);
+      return this;
+    }
+    /**
+     * Scales the geometry. This is typically done as a one time
+     * operation, and not during a loop. Use {@link Object3D#scale} for typical
+     * real-time mesh rotation.
+     *
+     * @param {number} x - The x scale.
+     * @param {number} y - The y scale.
+     * @param {number} z - The z scale.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    scale(x, y, z) {
+      _m1.makeScale(x, y, z);
+      this.applyMatrix4(_m1);
+      return this;
+    }
+    /**
+     * Rotates the geometry to face a point in 3D space. This is typically done as a one time
+     * operation, and not during a loop. Use {@link Object3D#lookAt} for typical
+     * real-time mesh rotation.
+     *
+     * @param {Vector3} vector - The target point.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    lookAt(vector) {
+      _obj.lookAt(vector);
+      _obj.updateMatrix();
+      this.applyMatrix4(_obj.matrix);
+      return this;
+    }
+    /**
+     * Center the geometry based on its bounding box.
+     *
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    center() {
+      this.computeBoundingBox();
+      this.boundingBox.getCenter(_offset).negate();
+      this.translate(_offset.x, _offset.y, _offset.z);
+      return this;
+    }
+    /**
+     * Defines a geometry by creating a `position` attribute based on the given array of points. The array
+     * can hold 2D or 3D vectors. When using two-dimensional data, the `z` coordinate for all vertices is
+     * set to `0`.
+     *
+     * If the method is used with an existing `position` attribute, the vertex data are overwritten with the
+     * data from the array. The length of the array must match the vertex count.
+     *
+     * @param {Array<Vector2>|Array<Vector3>} points - The points.
+     * @return {BufferGeometry} A reference to this instance.
+     */
+    setFromPoints(points) {
+      const positionAttribute = this.getAttribute("position");
+      if (positionAttribute === void 0) {
+        const position = [];
+        for (let i = 0, l = points.length; i < l; i++) {
+          const point = points[i];
+          position.push(point.x, point.y, point.z || 0);
+        }
+        this.setAttribute("position", new Float32BufferAttribute(position, 3));
+      } else {
+        const l = Math.min(points.length, positionAttribute.count);
+        for (let i = 0; i < l; i++) {
+          const point = points[i];
+          positionAttribute.setXYZ(i, point.x, point.y, point.z || 0);
+        }
+        if (points.length > positionAttribute.count) {
+          warn("BufferGeometry: Buffer size too small for points data. Use .dispose() and create a new geometry.");
+        }
+        positionAttribute.needsUpdate = true;
+      }
+      return this;
+    }
+    /**
+     * Computes the bounding box of the geometry, and updates the `boundingBox` member.
+     * The bounding box is not computed by the engine; it must be computed by your app.
+     * You may need to recompute the bounding box if the geometry vertices are modified.
+     */
+    computeBoundingBox() {
+      if (this.boundingBox === null) {
+        this.boundingBox = new Box3();
+      }
+      const position = this.attributes.position;
+      const morphAttributesPosition = this.morphAttributes.position;
+      if (position && position.isGLBufferAttribute) {
+        error("BufferGeometry.computeBoundingBox(): GLBufferAttribute requires a manual bounding box.", this);
+        this.boundingBox.set(
+          new Vector3(-Infinity, -Infinity, -Infinity),
+          new Vector3(Infinity, Infinity, Infinity)
+        );
+        return;
+      }
+      if (position !== void 0) {
+        this.boundingBox.setFromBufferAttribute(position);
+        if (morphAttributesPosition) {
+          for (let i = 0, il = morphAttributesPosition.length; i < il; i++) {
+            const morphAttribute = morphAttributesPosition[i];
+            _box$2.setFromBufferAttribute(morphAttribute);
+            if (this.morphTargetsRelative) {
+              _vector$9.addVectors(this.boundingBox.min, _box$2.min);
+              this.boundingBox.expandByPoint(_vector$9);
+              _vector$9.addVectors(this.boundingBox.max, _box$2.max);
+              this.boundingBox.expandByPoint(_vector$9);
+            } else {
+              this.boundingBox.expandByPoint(_box$2.min);
+              this.boundingBox.expandByPoint(_box$2.max);
+            }
+          }
+        }
+      } else {
+        this.boundingBox.makeEmpty();
+      }
+      if (isNaN(this.boundingBox.min.x) || isNaN(this.boundingBox.min.y) || isNaN(this.boundingBox.min.z)) {
+        error('BufferGeometry.computeBoundingBox(): Computed min/max have NaN values. The "position" attribute is likely to have NaN values.', this);
+      }
+    }
+    /**
+     * Computes the bounding sphere of the geometry, and updates the `boundingSphere` member.
+     * The engine automatically computes the bounding sphere when it is needed, e.g., for ray casting or view frustum culling.
+     * You may need to recompute the bounding sphere if the geometry vertices are modified.
+     */
+    computeBoundingSphere() {
+      if (this.boundingSphere === null) {
+        this.boundingSphere = new Sphere();
+      }
+      const position = this.attributes.position;
+      const morphAttributesPosition = this.morphAttributes.position;
+      if (position && position.isGLBufferAttribute) {
+        error("BufferGeometry.computeBoundingSphere(): GLBufferAttribute requires a manual bounding sphere.", this);
+        this.boundingSphere.set(new Vector3(), Infinity);
+        return;
+      }
+      if (position) {
+        const center = this.boundingSphere.center;
+        _box$2.setFromBufferAttribute(position);
+        if (morphAttributesPosition) {
+          for (let i = 0, il = morphAttributesPosition.length; i < il; i++) {
+            const morphAttribute = morphAttributesPosition[i];
+            _boxMorphTargets.setFromBufferAttribute(morphAttribute);
+            if (this.morphTargetsRelative) {
+              _vector$9.addVectors(_box$2.min, _boxMorphTargets.min);
+              _box$2.expandByPoint(_vector$9);
+              _vector$9.addVectors(_box$2.max, _boxMorphTargets.max);
+              _box$2.expandByPoint(_vector$9);
+            } else {
+              _box$2.expandByPoint(_boxMorphTargets.min);
+              _box$2.expandByPoint(_boxMorphTargets.max);
+            }
+          }
+        }
+        _box$2.getCenter(center);
+        let maxRadiusSq = 0;
+        for (let i = 0, il = position.count; i < il; i++) {
+          _vector$9.fromBufferAttribute(position, i);
+          maxRadiusSq = Math.max(maxRadiusSq, center.distanceToSquared(_vector$9));
+        }
+        if (morphAttributesPosition) {
+          for (let i = 0, il = morphAttributesPosition.length; i < il; i++) {
+            const morphAttribute = morphAttributesPosition[i];
+            const morphTargetsRelative = this.morphTargetsRelative;
+            for (let j = 0, jl = morphAttribute.count; j < jl; j++) {
+              _vector$9.fromBufferAttribute(morphAttribute, j);
+              if (morphTargetsRelative) {
+                _offset.fromBufferAttribute(position, j);
+                _vector$9.add(_offset);
+              }
+              maxRadiusSq = Math.max(maxRadiusSq, center.distanceToSquared(_vector$9));
+            }
+          }
+        }
+        this.boundingSphere.radius = Math.sqrt(maxRadiusSq);
+        if (isNaN(this.boundingSphere.radius)) {
+          error('BufferGeometry.computeBoundingSphere(): Computed radius is NaN. The "position" attribute is likely to have NaN values.', this);
+        }
+      }
+    }
+    /**
+     * Calculates and adds a tangent attribute to this geometry.
+     *
+     * The computation is only supported for indexed geometries and if position, normal, and uv attributes
+     * are defined. When using a tangent space normal map, prefer the MikkTSpace algorithm provided by
+     * {@link BufferGeometryUtils#computeMikkTSpaceTangents} instead.
+     */
+    computeTangents() {
+      const index = this.index;
+      const attributes = this.attributes;
+      if (index === null || attributes.position === void 0 || attributes.normal === void 0 || attributes.uv === void 0) {
+        error("BufferGeometry: .computeTangents() failed. Missing required attributes (index, position, normal or uv)");
+        return;
+      }
+      const positionAttribute = attributes.position;
+      const normalAttribute = attributes.normal;
+      const uvAttribute = attributes.uv;
+      let tangentAttribute = this.getAttribute("tangent");
+      if (tangentAttribute === void 0 || tangentAttribute.count !== positionAttribute.count) {
+        tangentAttribute = new BufferAttribute(new Float32Array(4 * positionAttribute.count), 4);
+        this.setAttribute("tangent", tangentAttribute);
+      }
+      const tan1 = [], tan2 = [];
+      const used = new Uint8Array(positionAttribute.count);
+      for (let i = 0; i < positionAttribute.count; i++) {
+        tan1[i] = new Vector3();
+        tan2[i] = new Vector3();
+      }
+      const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), uvA = new Vector2(), uvB = new Vector2(), uvC = new Vector2(), sdir = new Vector3(), tdir = new Vector3();
+      function handleTriangle(a, b, c) {
+        used[a] = used[b] = used[c] = 1;
+        vA.fromBufferAttribute(positionAttribute, a);
+        vB.fromBufferAttribute(positionAttribute, b);
+        vC.fromBufferAttribute(positionAttribute, c);
+        uvA.fromBufferAttribute(uvAttribute, a);
+        uvB.fromBufferAttribute(uvAttribute, b);
+        uvC.fromBufferAttribute(uvAttribute, c);
+        vB.sub(vA);
+        vC.sub(vA);
+        uvB.sub(uvA);
+        uvC.sub(uvA);
+        const r = 1 / (uvB.x * uvC.y - uvC.x * uvB.y);
+        if (!isFinite(r)) return;
+        sdir.copy(vB).multiplyScalar(uvC.y).addScaledVector(vC, -uvB.y).multiplyScalar(r);
+        tdir.copy(vC).multiplyScalar(uvB.x).addScaledVector(vB, -uvC.x).multiplyScalar(r);
+        tan1[a].add(sdir);
+        tan1[b].add(sdir);
