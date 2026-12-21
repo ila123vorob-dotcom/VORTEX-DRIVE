@@ -1,0 +1,1000 @@
+      return a.groupOrder - b.groupOrder;
+    } else if (a.renderOrder !== b.renderOrder) {
+      return a.renderOrder - b.renderOrder;
+    } else if (a.material.id !== b.material.id) {
+      return a.material.id - b.material.id;
+    } else if (a.materialVariant !== b.materialVariant) {
+      return a.materialVariant - b.materialVariant;
+    } else if (a.z !== b.z) {
+      return a.z - b.z;
+    } else {
+      return a.id - b.id;
+    }
+  }
+  function reversePainterSortStable(a, b) {
+    if (a.groupOrder !== b.groupOrder) {
+      return a.groupOrder - b.groupOrder;
+    } else if (a.renderOrder !== b.renderOrder) {
+      return a.renderOrder - b.renderOrder;
+    } else if (a.z !== b.z) {
+      return b.z - a.z;
+    } else {
+      return a.id - b.id;
+    }
+  }
+  function WebGLRenderList() {
+    const renderItems = [];
+    let renderItemsIndex = 0;
+    const opaque = [];
+    const transmissive = [];
+    const transparent = [];
+    function init() {
+      renderItemsIndex = 0;
+      opaque.length = 0;
+      transmissive.length = 0;
+      transparent.length = 0;
+    }
+    function materialVariant(object) {
+      let variant = 0;
+      if (object.isInstancedMesh) variant += 2;
+      if (object.isSkinnedMesh) variant += 1;
+      return variant;
+    }
+    function getNextRenderItem(object, geometry, material, groupOrder, z, group) {
+      let renderItem = renderItems[renderItemsIndex];
+      if (renderItem === void 0) {
+        renderItem = {
+          id: object.id,
+          object,
+          geometry,
+          material,
+          materialVariant: materialVariant(object),
+          groupOrder,
+          renderOrder: object.renderOrder,
+          z,
+          group
+        };
+        renderItems[renderItemsIndex] = renderItem;
+      } else {
+        renderItem.id = object.id;
+        renderItem.object = object;
+        renderItem.geometry = geometry;
+        renderItem.material = material;
+        renderItem.materialVariant = materialVariant(object);
+        renderItem.groupOrder = groupOrder;
+        renderItem.renderOrder = object.renderOrder;
+        renderItem.z = z;
+        renderItem.group = group;
+      }
+      renderItemsIndex++;
+      return renderItem;
+    }
+    function push(object, geometry, material, groupOrder, z, group, camera) {
+      if (camera.reversedDepth === true) z = -z;
+      const renderItem = getNextRenderItem(object, geometry, material, groupOrder, z, group);
+      if (material.transmission > 0) {
+        transmissive.push(renderItem);
+      } else if (material.transparent === true) {
+        transparent.push(renderItem);
+      } else {
+        opaque.push(renderItem);
+      }
+    }
+    function unshift(object, geometry, material, groupOrder, z, group) {
+      const renderItem = getNextRenderItem(object, geometry, material, groupOrder, z, group);
+      if (material.transmission > 0) {
+        transmissive.unshift(renderItem);
+      } else if (material.transparent === true) {
+        transparent.unshift(renderItem);
+      } else {
+        opaque.unshift(renderItem);
+      }
+    }
+    function sort(customOpaqueSort, customTransparentSort) {
+      if (opaque.length > 1) opaque.sort(customOpaqueSort || painterSortStable);
+      if (transmissive.length > 1) transmissive.sort(customTransparentSort || reversePainterSortStable);
+      if (transparent.length > 1) transparent.sort(customTransparentSort || reversePainterSortStable);
+    }
+    function finish() {
+      for (let i = renderItemsIndex, il = renderItems.length; i < il; i++) {
+        const renderItem = renderItems[i];
+        if (renderItem.id === null) break;
+        renderItem.id = null;
+        renderItem.object = null;
+        renderItem.geometry = null;
+        renderItem.material = null;
+        renderItem.group = null;
+      }
+    }
+    return {
+      opaque,
+      transmissive,
+      transparent,
+      init,
+      push,
+      unshift,
+      finish,
+      sort
+    };
+  }
+  function WebGLRenderLists() {
+    let lists = /* @__PURE__ */ new WeakMap();
+    function get(scene, renderCallDepth) {
+      const listArray = lists.get(scene);
+      let list;
+      if (listArray === void 0) {
+        list = new WebGLRenderList();
+        lists.set(scene, [list]);
+      } else {
+        if (renderCallDepth >= listArray.length) {
+          list = new WebGLRenderList();
+          listArray.push(list);
+        } else {
+          list = listArray[renderCallDepth];
+        }
+      }
+      return list;
+    }
+    function dispose() {
+      lists = /* @__PURE__ */ new WeakMap();
+    }
+    return {
+      get,
+      dispose
+    };
+  }
+  function UniformsCache() {
+    const lights = {};
+    return {
+      get: function(light) {
+        if (lights[light.id] !== void 0) {
+          return lights[light.id];
+        }
+        let uniforms;
+        switch (light.type) {
+          case "SunLight":
+          case "DirectionalLight":
+            uniforms = {
+              direction: new Vector3(),
+              color: new Color()
+            };
+            break;
+          case "SpotLight":
+            uniforms = {
+              position: new Vector3(),
+              direction: new Vector3(),
+              color: new Color(),
+              distance: 0,
+              coneCos: 0,
+              penumbraCos: 0,
+              decay: 0
+            };
+            break;
+          case "PointLight":
+            uniforms = {
+              position: new Vector3(),
+              color: new Color(),
+              distance: 0,
+              decay: 0
+            };
+            break;
+          case "HemisphereLight":
+            uniforms = {
+              direction: new Vector3(),
+              skyColor: new Color(),
+              groundColor: new Color()
+            };
+            break;
+          case "RectAreaLight":
+            uniforms = {
+              color: new Color(),
+              position: new Vector3(),
+              halfWidth: new Vector3(),
+              halfHeight: new Vector3()
+            };
+            break;
+        }
+        lights[light.id] = uniforms;
+        return uniforms;
+      }
+    };
+  }
+  function ShadowUniformsCache() {
+    const lights = {};
+    return {
+      get: function(light) {
+        if (lights[light.id] !== void 0) {
+          return lights[light.id];
+        }
+        let uniforms;
+        switch (light.type) {
+          case "SunLight":
+          case "DirectionalLight":
+            uniforms = {
+              shadowIntensity: 1,
+              shadowBias: 0,
+              shadowNormalBias: 0,
+              shadowRadius: 1,
+              shadowMapSize: new Vector2()
+            };
+            break;
+          case "SpotLight":
+            uniforms = {
+              shadowIntensity: 1,
+              shadowBias: 0,
+              shadowNormalBias: 0,
+              shadowRadius: 1,
+              shadowMapSize: new Vector2()
+            };
+            break;
+          case "PointLight":
+            uniforms = {
+              shadowIntensity: 1,
+              shadowBias: 0,
+              shadowNormalBias: 0,
+              shadowRadius: 1,
+              shadowMapSize: new Vector2(),
+              shadowCameraNear: 1,
+              shadowCameraFar: 1e3
+            };
+            break;
+        }
+        lights[light.id] = uniforms;
+        return uniforms;
+      }
+    };
+  }
+  var nextVersion = 0;
+  function shadowCastingAndTexturingLightsFirst(lightA, lightB) {
+    return (lightB.castShadow ? 2 : 0) - (lightA.castShadow ? 2 : 0) + (lightB.map ? 1 : 0) - (lightA.map ? 1 : 0);
+  }
+  function WebGLLights(extensions) {
+    const cache = new UniformsCache();
+    const shadowCache = ShadowUniformsCache();
+    const state = {
+      version: 0,
+      hash: {
+        sunLength: -1,
+        directionalLength: -1,
+        pointLength: -1,
+        spotLength: -1,
+        rectAreaLength: -1,
+        hemiLength: -1,
+        numSunShadows: -1,
+        numDirectionalShadows: -1,
+        numPointShadows: -1,
+        numSpotShadows: -1,
+        numSpotMaps: -1,
+        numLightProbes: -1
+      },
+      ambient: [0, 0, 0],
+      probe: [],
+      sun: [],
+      sunShadow: [],
+      sunShadowMap: [],
+      sunShadowMatrix: [],
+      sunShadowCascade: [],
+      directional: [],
+      directionalShadow: [],
+      directionalShadowMap: [],
+      directionalShadowMatrix: [],
+      spot: [],
+      spotLightMap: [],
+      spotShadow: [],
+      spotShadowMap: [],
+      spotLightMatrix: [],
+      rectArea: [],
+      rectAreaLTC1: null,
+      rectAreaLTC2: null,
+      point: [],
+      pointShadow: [],
+      pointShadowMap: [],
+      pointShadowMatrix: [],
+      hemi: [],
+      numSpotLightShadowsWithMaps: 0,
+      numLightProbes: 0
+    };
+    for (let i = 0; i < 9; i++) state.probe.push(new Vector3());
+    const vector3 = new Vector3();
+    const matrix4 = new Matrix4();
+    const matrix42 = new Matrix4();
+    function setup(lights) {
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < 9; i++) state.probe[i].set(0, 0, 0);
+      let sunLength = 0;
+      let numSunShadows = 0;
+      let numSunShadowCascades = 0;
+      let directionalLength = 0;
+      let pointLength = 0;
+      let spotLength = 0;
+      let rectAreaLength = 0;
+      let hemiLength = 0;
+      let numDirectionalShadows = 0;
+      let numPointShadows = 0;
+      let numSpotShadows = 0;
+      let numSpotMaps = 0;
+      let numSpotShadowsWithMaps = 0;
+      let numLightProbes = 0;
+      lights.sort(shadowCastingAndTexturingLightsFirst);
+      for (let i = 0, l = lights.length; i < l; i++) {
+        const light = lights[i];
+        const color = light.color;
+        const intensity = light.intensity;
+        const distance = light.distance;
+        let shadowMap = null;
+        if (light.shadow && light.shadow.map) {
+          if (light.shadow.map.texture.format === RGFormat) {
+            shadowMap = light.shadow.map.texture;
+          } else {
+            shadowMap = light.shadow.map.depthTexture || light.shadow.map.texture;
+          }
+        }
+        if (light.isAmbientLight) {
+          r += color.r * intensity;
+          g += color.g * intensity;
+          b += color.b * intensity;
+        } else if (light.isLightProbe) {
+          for (let j = 0; j < 9; j++) {
+            state.probe[j].addScaledVector(light.sh.coefficients[j], intensity);
+          }
+          numLightProbes++;
+        } else if (light.isSunLight) {
+          const uniforms = cache.get(light);
+          uniforms.color.copy(light.color).multiplyScalar(light.intensity);
+          if (light.castShadow) {
+            const shadow = light.shadow;
+            const shadowUniforms = shadowCache.get(light);
+            shadowUniforms.shadowIntensity = shadow.intensity;
+            shadowUniforms.shadowBias = shadow.bias;
+            shadowUniforms.shadowNormalBias = shadow.normalBias;
+            shadowUniforms.shadowRadius = shadow.radius;
+            shadowUniforms.shadowMapSize.copy(shadow.mapSize).multiply(shadow.getFrameExtents());
+            state.sunShadow[numSunShadows] = shadowUniforms;
+            state.sunShadowMap[numSunShadows] = shadowMap;
+            const cascadeCount = shadow.getViewportCount();
+            for (let j = 0; j < cascadeCount; j++) {
+              state.sunShadowMatrix[numSunShadowCascades + j] = shadow.getMatrix(j);
+              state.sunShadowCascade[numSunShadowCascades + j] = shadow._cascadeData[j];
+            }
+            numSunShadowCascades += cascadeCount;
+            numSunShadows++;
+          }
+          state.sun[sunLength] = uniforms;
+          sunLength++;
+        } else if (light.isDirectionalLight) {
+          const uniforms = cache.get(light);
+          uniforms.color.copy(light.color).multiplyScalar(light.intensity);
+          if (light.castShadow) {
+            const shadow = light.shadow;
+            const shadowUniforms = shadowCache.get(light);
+            shadowUniforms.shadowIntensity = shadow.intensity;
+            shadowUniforms.shadowBias = shadow.bias;
+            shadowUniforms.shadowNormalBias = shadow.normalBias;
+            shadowUniforms.shadowRadius = shadow.radius;
+            shadowUniforms.shadowMapSize = shadow.mapSize;
+            state.directionalShadow[directionalLength] = shadowUniforms;
+            state.directionalShadowMap[directionalLength] = shadowMap;
+            state.directionalShadowMatrix[directionalLength] = light.shadow.matrix;
+            numDirectionalShadows++;
+          }
+          state.directional[directionalLength] = uniforms;
+          directionalLength++;
+        } else if (light.isSpotLight) {
+          const uniforms = cache.get(light);
+          uniforms.position.setFromMatrixPosition(light.matrixWorld);
+          uniforms.color.copy(color).multiplyScalar(intensity);
+          uniforms.distance = distance;
+          uniforms.coneCos = Math.cos(light.angle);
+          uniforms.penumbraCos = Math.cos(light.angle * (1 - light.penumbra));
+          uniforms.decay = light.decay;
+          state.spot[spotLength] = uniforms;
+          const shadow = light.shadow;
+          if (light.map) {
+            state.spotLightMap[numSpotMaps] = light.map;
+            numSpotMaps++;
+            shadow.updateMatrices(light);
+            if (light.castShadow) numSpotShadowsWithMaps++;
+          }
+          state.spotLightMatrix[spotLength] = shadow.matrix;
+          if (light.castShadow) {
+            const shadowUniforms = shadowCache.get(light);
+            shadowUniforms.shadowIntensity = shadow.intensity;
+            shadowUniforms.shadowBias = shadow.bias;
+            shadowUniforms.shadowNormalBias = shadow.normalBias;
+            shadowUniforms.shadowRadius = shadow.radius;
+            shadowUniforms.shadowMapSize = shadow.mapSize;
+            state.spotShadow[spotLength] = shadowUniforms;
+            state.spotShadowMap[spotLength] = shadowMap;
+            numSpotShadows++;
+          }
+          spotLength++;
+        } else if (light.isRectAreaLight) {
+          const uniforms = cache.get(light);
+          uniforms.color.copy(color).multiplyScalar(intensity);
+          uniforms.halfWidth.set(light.width * 0.5, 0, 0);
+          uniforms.halfHeight.set(0, light.height * 0.5, 0);
+          state.rectArea[rectAreaLength] = uniforms;
+          rectAreaLength++;
+        } else if (light.isPointLight) {
+          const uniforms = cache.get(light);
+          uniforms.color.copy(light.color).multiplyScalar(light.intensity);
+          uniforms.distance = light.distance;
+          uniforms.decay = light.decay;
+          if (light.castShadow) {
+            const shadow = light.shadow;
+            const shadowUniforms = shadowCache.get(light);
+            shadowUniforms.shadowIntensity = shadow.intensity;
+            shadowUniforms.shadowBias = shadow.bias;
+            shadowUniforms.shadowNormalBias = shadow.normalBias;
+            shadowUniforms.shadowRadius = shadow.radius;
+            shadowUniforms.shadowMapSize = shadow.mapSize;
+            shadowUniforms.shadowCameraNear = shadow.camera.near;
+            shadowUniforms.shadowCameraFar = shadow.camera.far;
+            state.pointShadow[pointLength] = shadowUniforms;
+            state.pointShadowMap[pointLength] = shadowMap;
+            state.pointShadowMatrix[pointLength] = light.shadow.matrix;
+            numPointShadows++;
+          }
+          state.point[pointLength] = uniforms;
+          pointLength++;
+        } else if (light.isHemisphereLight) {
+          const uniforms = cache.get(light);
+          uniforms.skyColor.copy(light.color).multiplyScalar(intensity);
+          uniforms.groundColor.copy(light.groundColor).multiplyScalar(intensity);
+          state.hemi[hemiLength] = uniforms;
+          hemiLength++;
+        }
+      }
+      if (rectAreaLength > 0) {
+        if (extensions.has("OES_texture_float_linear") === true) {
+          state.rectAreaLTC1 = UniformsLib.LTC_FLOAT_1;
+          state.rectAreaLTC2 = UniformsLib.LTC_FLOAT_2;
+        } else {
+          state.rectAreaLTC1 = UniformsLib.LTC_HALF_1;
+          state.rectAreaLTC2 = UniformsLib.LTC_HALF_2;
+        }
+      }
+      state.ambient[0] = r;
+      state.ambient[1] = g;
+      state.ambient[2] = b;
+      const hash = state.hash;
+      if (hash.sunLength !== sunLength || hash.directionalLength !== directionalLength || hash.pointLength !== pointLength || hash.spotLength !== spotLength || hash.rectAreaLength !== rectAreaLength || hash.hemiLength !== hemiLength || hash.numSunShadows !== numSunShadows || hash.numDirectionalShadows !== numDirectionalShadows || hash.numPointShadows !== numPointShadows || hash.numSpotShadows !== numSpotShadows || hash.numSpotMaps !== numSpotMaps || hash.numLightProbes !== numLightProbes) {
+        state.sun.length = sunLength;
+        state.directional.length = directionalLength;
+        state.spot.length = spotLength;
+        state.rectArea.length = rectAreaLength;
+        state.point.length = pointLength;
+        state.hemi.length = hemiLength;
+        state.sunShadow.length = numSunShadows;
+        state.sunShadowMap.length = numSunShadows;
+        state.sunShadowMatrix.length = numSunShadowCascades;
+        state.sunShadowCascade.length = numSunShadowCascades;
+        state.directionalShadow.length = numDirectionalShadows;
+        state.directionalShadowMap.length = numDirectionalShadows;
+        state.directionalShadowMatrix.length = numDirectionalShadows;
+        state.pointShadow.length = numPointShadows;
+        state.pointShadowMap.length = numPointShadows;
+        state.pointShadowMatrix.length = numPointShadows;
+        state.spotShadow.length = numSpotShadows;
+        state.spotShadowMap.length = numSpotShadows;
+        state.spotLightMatrix.length = numSpotShadows + numSpotMaps - numSpotShadowsWithMaps;
+        state.spotLightMap.length = numSpotMaps;
+        state.numSpotLightShadowsWithMaps = numSpotShadowsWithMaps;
+        state.numLightProbes = numLightProbes;
+        hash.sunLength = sunLength;
+        hash.directionalLength = directionalLength;
+        hash.pointLength = pointLength;
+        hash.spotLength = spotLength;
+        hash.rectAreaLength = rectAreaLength;
+        hash.hemiLength = hemiLength;
+        hash.numSunShadows = numSunShadows;
+        hash.numDirectionalShadows = numDirectionalShadows;
+        hash.numPointShadows = numPointShadows;
+        hash.numSpotShadows = numSpotShadows;
+        hash.numSpotMaps = numSpotMaps;
+        hash.numLightProbes = numLightProbes;
+        state.version = nextVersion++;
+      }
+    }
+    function setupView(lights, camera) {
+      let sunLength = 0;
+      let directionalLength = 0;
+      let pointLength = 0;
+      let spotLength = 0;
+      let rectAreaLength = 0;
+      let hemiLength = 0;
+      const viewMatrix = camera.matrixWorldInverse;
+      for (let i = 0, l = lights.length; i < l; i++) {
+        const light = lights[i];
+        if (light.isSunLight) {
+          const uniforms = state.sun[sunLength];
+          uniforms.direction.setFromMatrixPosition(light.matrixWorld);
+          uniforms.direction.transformDirection(viewMatrix);
+          sunLength++;
+        } else if (light.isDirectionalLight) {
+          const uniforms = state.directional[directionalLength];
+          uniforms.direction.setFromMatrixPosition(light.matrixWorld);
+          vector3.setFromMatrixPosition(light.target.matrixWorld);
+          uniforms.direction.sub(vector3);
+          uniforms.direction.transformDirection(viewMatrix);
+          directionalLength++;
+        } else if (light.isSpotLight) {
+          const uniforms = state.spot[spotLength];
+          uniforms.position.setFromMatrixPosition(light.matrixWorld);
+          uniforms.position.applyMatrix4(viewMatrix);
+          uniforms.direction.setFromMatrixPosition(light.matrixWorld);
+          vector3.setFromMatrixPosition(light.target.matrixWorld);
+          uniforms.direction.sub(vector3);
+          uniforms.direction.transformDirection(viewMatrix);
+          spotLength++;
+        } else if (light.isRectAreaLight) {
+          const uniforms = state.rectArea[rectAreaLength];
+          uniforms.position.setFromMatrixPosition(light.matrixWorld);
+          uniforms.position.applyMatrix4(viewMatrix);
+          matrix42.identity();
+          matrix4.copy(light.matrixWorld);
+          matrix4.premultiply(viewMatrix);
+          matrix42.extractRotation(matrix4);
+          uniforms.halfWidth.set(light.width * 0.5, 0, 0);
+          uniforms.halfHeight.set(0, light.height * 0.5, 0);
+          uniforms.halfWidth.applyMatrix4(matrix42);
+          uniforms.halfHeight.applyMatrix4(matrix42);
+          rectAreaLength++;
+        } else if (light.isPointLight) {
+          const uniforms = state.point[pointLength];
+          uniforms.position.setFromMatrixPosition(light.matrixWorld);
+          uniforms.position.applyMatrix4(viewMatrix);
+          pointLength++;
+        } else if (light.isHemisphereLight) {
+          const uniforms = state.hemi[hemiLength];
+          uniforms.direction.setFromMatrixPosition(light.matrixWorld);
+          uniforms.direction.transformDirection(viewMatrix);
+          hemiLength++;
+        }
+      }
+    }
+    return {
+      setup,
+      setupView,
+      state
+    };
+  }
+  function WebGLRenderState(extensions) {
+    const lights = new WebGLLights(extensions);
+    const lightsArray = [];
+    const shadowsArray = [];
+    const lightProbeGridArray = [];
+    function init(camera) {
+      state.camera = camera;
+      lightsArray.length = 0;
+      shadowsArray.length = 0;
+      lightProbeGridArray.length = 0;
+    }
+    function pushLight(light) {
+      if (light.isLightProbeGrid) {
+        lightProbeGridArray.push(light);
+      } else {
+        lightsArray.push(light);
+      }
+    }
+    function pushShadow(shadowLight) {
+      shadowsArray.push(shadowLight);
+    }
+    function setupLights() {
+      lights.setup(lightsArray);
+      lightProbeGridArray.sort((a, b) => a.priority - b.priority || a.id - b.id);
+    }
+    function setupLightsView(camera) {
+      lights.setupView(lightsArray, camera);
+    }
+    const state = {
+      lightsArray,
+      shadowsArray,
+      lightProbeGridArray,
+      camera: null,
+      lights,
+      transmissionRenderTarget: {},
+      textureUnits: 0
+    };
+    return {
+      init,
+      state,
+      setupLights,
+      setupLightsView,
+      pushLight,
+      pushShadow
+    };
+  }
+  function WebGLRenderStates(extensions) {
+    let renderStates = /* @__PURE__ */ new WeakMap();
+    function get(scene, renderCallDepth = 0) {
+      const renderStateArray = renderStates.get(scene);
+      let renderState;
+      if (renderStateArray === void 0) {
+        renderState = new WebGLRenderState(extensions);
+        renderStates.set(scene, [renderState]);
+      } else {
+        if (renderCallDepth >= renderStateArray.length) {
+          renderState = new WebGLRenderState(extensions);
+          renderStateArray.push(renderState);
+        } else {
+          renderState = renderStateArray[renderCallDepth];
+        }
+      }
+      return renderState;
+    }
+    function dispose() {
+      renderStates = /* @__PURE__ */ new WeakMap();
+    }
+    return {
+      get,
+      dispose
+    };
+  }
+  var vertex = "void main() {\n	gl_Position = vec4( position, 1.0 );\n}";
+  var fragment = "uniform sampler2D shadow_pass;\nuniform vec2 resolution;\nuniform float radius;\nvoid main() {\n	const float samples = float( VSM_SAMPLES );\n	float mean = 0.0;\n	float squared_mean = 0.0;\n	float uvStride = samples <= 1.0 ? 0.0 : 2.0 / ( samples - 1.0 );\n	float uvStart = samples <= 1.0 ? 0.0 : - 1.0;\n	for ( float i = 0.0; i < samples; i ++ ) {\n		float uvOffset = uvStart + i * uvStride;\n		#ifdef HORIZONTAL_PASS\n			vec2 distribution = texture2D( shadow_pass, ( gl_FragCoord.xy + vec2( uvOffset, 0.0 ) * radius ) / resolution ).rg;\n			mean += distribution.x;\n			squared_mean += distribution.y * distribution.y + distribution.x * distribution.x;\n		#else\n			float depth = texture2D( shadow_pass, ( gl_FragCoord.xy + vec2( 0.0, uvOffset ) * radius ) / resolution ).r;\n			mean += depth;\n			squared_mean += depth * depth;\n		#endif\n	}\n	mean = mean / samples;\n	squared_mean = squared_mean / samples;\n	float std_dev = sqrt( max( 0.0, squared_mean - mean * mean ) );\n	gl_FragColor = vec4( mean, std_dev, 0.0, 1.0 );\n}";
+  var _cubeDirections = [
+    /* @__PURE__ */ new Vector3(1, 0, 0),
+    /* @__PURE__ */ new Vector3(-1, 0, 0),
+    /* @__PURE__ */ new Vector3(0, 1, 0),
+    /* @__PURE__ */ new Vector3(0, -1, 0),
+    /* @__PURE__ */ new Vector3(0, 0, 1),
+    /* @__PURE__ */ new Vector3(0, 0, -1)
+  ];
+  var _cubeUps = [
+    /* @__PURE__ */ new Vector3(0, -1, 0),
+    /* @__PURE__ */ new Vector3(0, -1, 0),
+    /* @__PURE__ */ new Vector3(0, 0, 1),
+    /* @__PURE__ */ new Vector3(0, 0, -1),
+    /* @__PURE__ */ new Vector3(0, -1, 0),
+    /* @__PURE__ */ new Vector3(0, -1, 0)
+  ];
+  var _projScreenMatrix2 = /* @__PURE__ */ new Matrix4();
+  var _lightPositionWorld2 = /* @__PURE__ */ new Vector3();
+  var _lookTarget2 = /* @__PURE__ */ new Vector3();
+  function WebGLShadowMap(renderer, objects, capabilities) {
+    let _frustum2 = new Frustum();
+    const _shadowMapSize = new Vector2(), _viewportSize = new Vector2(), _viewport = new Vector4(), _depthMaterial = new MeshDepthMaterial(), _distanceMaterial = new MeshDistanceMaterial(), _materialCache = {}, _maxTextureSize = capabilities.maxTextureSize;
+    const shadowSide = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
+    const shadowMaterialVertical = new ShaderMaterial({
+      defines: {
+        VSM_SAMPLES: 8
+      },
+      uniforms: {
+        shadow_pass: { value: null },
+        resolution: { value: new Vector2() },
+        radius: { value: 4 }
+      },
+      vertexShader: vertex,
+      fragmentShader: fragment
+    });
+    const shadowMaterialHorizontal = shadowMaterialVertical.clone();
+    shadowMaterialHorizontal.defines.HORIZONTAL_PASS = 1;
+    const fullScreenTri = new BufferGeometry();
+    fullScreenTri.setAttribute(
+      "position",
+      new BufferAttribute(
+        new Float32Array([-1, -1, 0.5, 3, -1, 0.5, -1, 3, 0.5]),
+        3
+      )
+    );
+    const fullScreenMesh = new Mesh(fullScreenTri, shadowMaterialVertical);
+    const scope = this;
+    this.enabled = false;
+    this.autoUpdate = true;
+    this.needsUpdate = false;
+    this.type = PCFShadowMap;
+    let _previousType = this.type;
+    this.render = function(lights, scene, camera) {
+      if (scope.enabled === false) return;
+      if (scope.autoUpdate === false && scope.needsUpdate === false) return;
+      if (lights.length === 0) return;
+      if (this.type === PCFSoftShadowMap) {
+        warn("WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.");
+        this.type = PCFShadowMap;
+      }
+      const currentRenderTarget = renderer.getRenderTarget();
+      const activeCubeFace = renderer.getActiveCubeFace();
+      const activeMipmapLevel = renderer.getActiveMipmapLevel();
+      const _state = renderer.state;
+      _state.setBlending(NoBlending);
+      if (_state.buffers.depth.getReversed() === true) {
+        _state.buffers.color.setClear(0, 0, 0, 0);
+      } else {
+        _state.buffers.color.setClear(1, 1, 1, 1);
+      }
+      _state.buffers.depth.setTest(true);
+      _state.setScissorTest(false);
+      const typeChanged = _previousType !== this.type;
+      if (typeChanged) {
+        scene.traverse(function(object) {
+          if (object.material) {
+            if (Array.isArray(object.material)) {
+              object.material.forEach((mat) => mat.needsUpdate = true);
+            } else {
+              object.material.needsUpdate = true;
+            }
+          }
+        });
+      }
+      for (let i = 0, il = lights.length; i < il; i++) {
+        const light = lights[i];
+        const shadow = light.shadow;
+        if (shadow === void 0) {
+          warn("WebGLShadowMap:", light, "has no shadow.");
+          continue;
+        }
+        if (shadow.autoUpdate === false && shadow.needsUpdate === false) continue;
+        _shadowMapSize.copy(shadow.mapSize);
+        const shadowFrameExtents = shadow.getFrameExtents();
+        _shadowMapSize.multiply(shadowFrameExtents);
+        _viewportSize.copy(shadow.mapSize);
+        if (_shadowMapSize.x > _maxTextureSize || _shadowMapSize.y > _maxTextureSize) {
+          if (_shadowMapSize.x > _maxTextureSize) {
+            _viewportSize.x = Math.floor(_maxTextureSize / shadowFrameExtents.x);
+            _shadowMapSize.x = _viewportSize.x * shadowFrameExtents.x;
+            shadow.mapSize.x = _viewportSize.x;
+          }
+          if (_shadowMapSize.y > _maxTextureSize) {
+            _viewportSize.y = Math.floor(_maxTextureSize / shadowFrameExtents.y);
+            _shadowMapSize.y = _viewportSize.y * shadowFrameExtents.y;
+            shadow.mapSize.y = _viewportSize.y;
+          }
+        }
+        const reversedDepthBuffer = renderer.state.buffers.depth.getReversed();
+        shadow.camera._reversedDepth = reversedDepthBuffer;
+        if (shadow.map === null || typeChanged === true) {
+          if (shadow.map !== null) {
+            if (shadow.map.depthTexture !== null) {
+              shadow.map.depthTexture.dispose();
+              shadow.map.depthTexture = null;
+            }
+            shadow.map.dispose();
+          }
+          if (this.type === VSMShadowMap) {
+            if (light.isPointLight) {
+              warn("WebGLShadowMap: VSM shadow maps are not supported for PointLights. Use PCF or BasicShadowMap instead.");
+              continue;
+            }
+            shadow.map = new WebGLRenderTarget(_shadowMapSize.x, _shadowMapSize.y, {
+              format: RGFormat,
+              type: HalfFloatType,
+              minFilter: LinearFilter,
+              magFilter: LinearFilter,
+              generateMipmaps: false
+            });
+            shadow.map.texture.name = light.name + ".shadowMap";
+            shadow.map.depthTexture = new DepthTexture(_shadowMapSize.x, _shadowMapSize.y, FloatType);
+            shadow.map.depthTexture.name = light.name + ".shadowMapDepth";
+            shadow.map.depthTexture.format = DepthFormat;
+            shadow.map.depthTexture.compareFunction = null;
+            shadow.map.depthTexture.minFilter = NearestFilter;
+            shadow.map.depthTexture.magFilter = NearestFilter;
+          } else {
+            if (light.isPointLight) {
+              shadow.map = new WebGLCubeRenderTarget(_shadowMapSize.x);
+              shadow.map.depthTexture = new CubeDepthTexture(_shadowMapSize.x, UnsignedIntType);
+            } else {
+              shadow.map = new WebGLRenderTarget(_shadowMapSize.x, _shadowMapSize.y);
+              shadow.map.depthTexture = new DepthTexture(_shadowMapSize.x, _shadowMapSize.y, UnsignedIntType);
+            }
+            shadow.map.depthTexture.name = light.name + ".shadowMap";
+            shadow.map.depthTexture.format = DepthFormat;
+            if (this.type === PCFShadowMap) {
+              shadow.map.depthTexture.compareFunction = reversedDepthBuffer ? GreaterEqualCompare : LessEqualCompare;
+              shadow.map.depthTexture.minFilter = LinearFilter;
+              shadow.map.depthTexture.magFilter = LinearFilter;
+            } else {
+              shadow.map.depthTexture.compareFunction = null;
+              shadow.map.depthTexture.minFilter = NearestFilter;
+              shadow.map.depthTexture.magFilter = NearestFilter;
+            }
+          }
+          shadow.camera.updateProjectionMatrix();
+        }
+        if (shadow.map.isWebGLCubeRenderTarget !== true && (shadow.map.width !== _shadowMapSize.x || shadow.map.height !== _shadowMapSize.y)) {
+          shadow.map.setSize(_shadowMapSize.x, _shadowMapSize.y);
+        }
+        const faceCount = shadow.map.isWebGLCubeRenderTarget ? 6 : shadow.getViewportCount();
+        if (light.isPointLight !== true) shadow.updateMatrices(light, camera);
+        const layers = (shadow.camera.layers.mask & 4294967294) !== 0 ? shadow.camera.layers : camera.layers;
+        for (let face = 0; face < faceCount; face++) {
+          const shadowCamera = shadow.getCamera(face);
+          if (light.isPointLight) {
+            const camera2 = shadow.camera;
+            const shadowMatrix = shadow.matrix;
+            const far = light.distance || camera2.far;
+            if (far !== camera2.far) {
+              camera2.far = far;
+              camera2.updateProjectionMatrix();
+            }
+            _lightPositionWorld2.setFromMatrixPosition(light.matrixWorld);
+            camera2.position.copy(_lightPositionWorld2);
+            _lookTarget2.copy(camera2.position);
+            _lookTarget2.add(_cubeDirections[face]);
+            camera2.up.copy(_cubeUps[face]);
+            camera2.lookAt(_lookTarget2);
+            camera2.updateMatrixWorld();
+            shadowMatrix.makeTranslation(-_lightPositionWorld2.x, -_lightPositionWorld2.y, -_lightPositionWorld2.z);
+            _projScreenMatrix2.multiplyMatrices(camera2.projectionMatrix, camera2.matrixWorldInverse);
+            shadow._frustum.setFromProjectionMatrix(_projScreenMatrix2, camera2.coordinateSystem, camera2.reversedDepth);
+          }
+          if (shadow.map.isWebGLCubeRenderTarget) {
+            renderer.setRenderTarget(shadow.map, face);
+            renderer.clear();
+          } else {
+            if (face === 0) {
+              renderer.setRenderTarget(shadow.map);
+              renderer.clear();
+            }
+            const viewport = shadow.getViewport(face);
+            _viewport.set(
+              _viewportSize.x * viewport.x,
+              _viewportSize.y * viewport.y,
+              _viewportSize.x * viewport.z,
+              _viewportSize.y * viewport.w
+            );
+            _state.viewport(_viewport);
+          }
+          _frustum2 = shadow.getFrustum(face);
+          renderObject(scene, camera, shadowCamera, light, layers, this.type);
+        }
+        if (shadow.isPointLightShadow !== true && this.type === VSMShadowMap) {
+          VSMPass(shadow, camera);
+        }
+        shadow.needsUpdate = false;
+      }
+      _previousType = this.type;
+      scope.needsUpdate = false;
+      renderer.setRenderTarget(currentRenderTarget, activeCubeFace, activeMipmapLevel);
+    };
+    function VSMPass(shadow, camera) {
+      const geometry = objects.update(fullScreenMesh);
+      if (shadowMaterialVertical.defines.VSM_SAMPLES !== shadow.blurSamples) {
+        shadowMaterialVertical.defines.VSM_SAMPLES = shadow.blurSamples;
+        shadowMaterialHorizontal.defines.VSM_SAMPLES = shadow.blurSamples;
+        shadowMaterialVertical.needsUpdate = true;
+        shadowMaterialHorizontal.needsUpdate = true;
+      }
+      if (shadow.mapPass === null) {
+        shadow.mapPass = new WebGLRenderTarget(_shadowMapSize.x, _shadowMapSize.y, {
+          format: RGFormat,
+          type: HalfFloatType
+        });
+      } else if (shadow.mapPass.width !== shadow.map.width || shadow.mapPass.height !== shadow.map.height) {
+        shadow.mapPass.setSize(shadow.map.width, shadow.map.height);
+      }
+      shadowMaterialVertical.uniforms.shadow_pass.value = shadow.map.depthTexture;
+      shadowMaterialVertical.uniforms.resolution.value.set(shadow.map.width, shadow.map.height);
+      shadowMaterialVertical.uniforms.radius.value = shadow.radius;
+      renderer.setRenderTarget(shadow.mapPass);
+      renderer.clear();
+      renderer.renderBufferDirect(camera, null, geometry, shadowMaterialVertical, fullScreenMesh, null);
+      shadowMaterialHorizontal.uniforms.shadow_pass.value = shadow.mapPass.texture;
+      shadowMaterialHorizontal.uniforms.resolution.value.set(shadow.map.width, shadow.map.height);
+      shadowMaterialHorizontal.uniforms.radius.value = shadow.radius;
+      renderer.setRenderTarget(shadow.map);
+      renderer.clear();
+      renderer.renderBufferDirect(camera, null, geometry, shadowMaterialHorizontal, fullScreenMesh, null);
+    }
+    function getDepthMaterial(object, material, light, type) {
+      let result = null;
+      const customMaterial = light.isPointLight === true ? object.customDistanceMaterial : object.customDepthMaterial;
+      if (customMaterial !== void 0) {
+        result = customMaterial;
+      } else {
+        result = light.isPointLight === true ? _distanceMaterial : _depthMaterial;
+        if (renderer.localClippingEnabled && material.clipShadows === true && Array.isArray(material.clippingPlanes) && material.clippingPlanes.length !== 0 || material.displacementMap && material.displacementScale !== 0 || material.alphaMap && material.alphaTest > 0 || material.map && material.alphaTest > 0 || material.alphaToCoverage === true) {
+          const keyA = result.uuid, keyB = material.uuid;
+          let materialsForVariant = _materialCache[keyA];
+          if (materialsForVariant === void 0) {
+            materialsForVariant = {};
+            _materialCache[keyA] = materialsForVariant;
+          }
+          let cachedMaterial = materialsForVariant[keyB];
+          if (cachedMaterial === void 0) {
+            cachedMaterial = result.clone();
+            materialsForVariant[keyB] = cachedMaterial;
+            material.addEventListener("dispose", onMaterialDispose);
+          }
+          result = cachedMaterial;
+        }
+      }
+      result.visible = material.visible;
+      result.wireframe = material.wireframe;
+      if (type === VSMShadowMap) {
+        result.side = material.shadowSide !== null ? material.shadowSide : material.side;
+      } else {
+        result.side = material.shadowSide !== null ? material.shadowSide : shadowSide[material.side];
+      }
+      result.alphaMap = material.alphaMap;
+      result.alphaTest = material.alphaToCoverage === true ? 0.5 : material.alphaTest;
+      result.map = material.map;
+      result.clipShadows = material.clipShadows;
+      result.clippingPlanes = material.clippingPlanes;
+      result.clipIntersection = material.clipIntersection;
+      result.displacementMap = material.displacementMap;
+      result.displacementScale = material.displacementScale;
+      result.displacementBias = material.displacementBias;
+      result.wireframeLinewidth = material.wireframeLinewidth;
+      result.linewidth = material.linewidth;
+      if (light.isPointLight === true && result.isMeshDistanceMaterial === true) {
+        const materialProperties = renderer.properties.get(result);
+        materialProperties.light = light;
+      }
+      return result;
+    }
+    function renderObject(object, camera, shadowCamera, light, layers, type) {
+      if (object.visible === false) return;
+      const visible = object.layers.test(layers);
+      if (visible && (object.isMesh || object.isLine || object.isPoints)) {
+        if ((object.castShadow || object.receiveShadow && type === VSMShadowMap) && (!object.frustumCulled || object.intersectsFrustum(_frustum2))) {
+          object.modelViewMatrix.multiplyMatrices(shadowCamera.matrixWorldInverse, object.matrixWorld);
+          const geometry = objects.update(object);
+          const material = object.material;
+          if (Array.isArray(material)) {
+            const groups = geometry.groups;
+            for (let k = 0, kl = groups.length; k < kl; k++) {
+              const group = groups[k];
+              const groupMaterial = material[group.materialIndex];
+              if (groupMaterial && groupMaterial.visible) {
+                const depthMaterial = getDepthMaterial(object, groupMaterial, light, type);
+                object.onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
+                renderer.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, group);
+                object.onAfterShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
+              }
+            }
+          } else if (material.visible) {
+            const depthMaterial = getDepthMaterial(object, material, light, type);
+            object.onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, null);
+            renderer.renderBufferDirect(shadowCamera, null, geometry, depthMaterial, object, null);
+            object.onAfterShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, null);
+          }
+        }
+      }
+      const children = object.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        renderObject(children[i], camera, shadowCamera, light, layers, type);
+      }
+    }
+    function onMaterialDispose(event) {
+      const material = event.target;
+      material.removeEventListener("dispose", onMaterialDispose);
+      for (const id in _materialCache) {
+        const cache = _materialCache[id];
+        const uuid = event.target.uuid;
+        if (uuid in cache) {
+          const shadowMaterial = cache[uuid];
+          shadowMaterial.dispose();
+          delete cache[uuid];
+        }
+      }
+    }
+  }
+  function WebGLState(gl, extensions) {
+    function ColorBuffer() {
+      let locked = false;
+      const color = new Vector4();
+      let currentColorMask = null;
+      const currentColorClear = new Vector4(0, 0, 0, 0);
+      return {
+        setMask: function(colorMask) {
+          if (currentColorMask !== colorMask && !locked) {
+            gl.colorMask(colorMask, colorMask, colorMask, colorMask);
+            currentColorMask = colorMask;
+          }
+        },
+        setLocked: function(lock) {
+          locked = lock;
+        },
+        setClear: function(r, g, b, a, premultipliedAlpha) {
+          if (premultipliedAlpha === true) {
+            r *= a;
+            g *= a;
+            b *= a;
+          }
+          color.set(r, g, b, a);
+          if (currentColorClear.equals(color) === false) {
+            gl.clearColor(r, g, b, a);
+            currentColorClear.copy(color);
+          }
