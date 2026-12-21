@@ -1,0 +1,1000 @@
+     */
+    constructor(manager) {
+      super(manager);
+    }
+    /**
+     * Starts loading from the given URL and pass the loaded animations as an array
+     * holding instances of {@link AnimationClip} to the `onLoad()` callback.
+     *
+     * @param {string} url - The path/URL of the file to be loaded. This can also be a data URI.
+     * @param {function(Array<AnimationClip>)} onLoad - Executed when the loading process has been finished.
+     * @param {onProgressCallback} onProgress - Executed while the loading is in progress.
+     * @param {onErrorCallback} onError - Executed when errors occur.
+     */
+    load(url, onLoad, onProgress, onError) {
+      const scope = this;
+      const loader = new FileLoader(this.manager);
+      loader.setPriority(this.priority);
+      loader.setCache(this.cache);
+      loader.setPath(this.path);
+      loader.setRequestHeader(this.requestHeader);
+      loader.setWithCredentials(this.withCredentials);
+      loader.load(url, function(text) {
+        try {
+          onLoad(scope.parse(JSON.parse(text)));
+        } catch (e) {
+          if (onError) {
+            onError(e);
+          } else {
+            error(e);
+          }
+          scope.manager.itemError(url);
+        }
+      }, onProgress, onError);
+    }
+    /**
+     * Parses the given JSON object and returns an array of animation clips.
+     *
+     * @param {Object} json - The serialized animation clips.
+     * @return {Array<AnimationClip>} The parsed animation clips.
+     */
+    parse(json) {
+      const animations = [];
+      for (let i = 0; i < json.length; i++) {
+        const clip = AnimationClip.parse(json[i]);
+        animations.push(clip);
+      }
+      return animations;
+    }
+  };
+  var CompressedTextureLoader = class extends Loader {
+    /**
+     * Constructs a new compressed texture loader.
+     *
+     * @param {LoadingManager} [manager] - The loading manager.
+     */
+    constructor(manager) {
+      super(manager);
+    }
+    /**
+     * Starts loading from the given URL and passes the loaded compressed texture
+     * to the `onLoad()` callback. The method also returns a new texture object which can
+     * directly be used for material creation. If you do it this way, the texture
+     * may pop up in your scene once the respective loading process is finished.
+     *
+     * @param {string} url - The path/URL of the file to be loaded. This can also be a data URI.
+     * @param {function(CompressedTexture)} onLoad - Executed when the loading process has been finished.
+     * @param {onProgressCallback} onProgress - Executed while the loading is in progress.
+     * @param {onErrorCallback} onError - Executed when errors occur.
+     * @return {CompressedTexture} The compressed texture.
+     */
+    load(url, onLoad, onProgress, onError) {
+      const scope = this;
+      const images = [];
+      const texture = new CompressedTexture();
+      const loader = new FileLoader(this.manager);
+      loader.setPriority(this.priority);
+      loader.setCache(this.cache);
+      loader.setPath(this.path);
+      loader.setResponseType("arraybuffer");
+      loader.setRequestHeader(this.requestHeader);
+      loader.setWithCredentials(scope.withCredentials);
+      let loaded = 0;
+      function loadTexture(i) {
+        loader.load(url[i], function(buffer) {
+          const texDatas = scope.parse(buffer, true);
+          images[i] = {
+            width: texDatas.width,
+            height: texDatas.height,
+            format: texDatas.format,
+            mipmaps: texDatas.mipmaps
+          };
+          loaded += 1;
+          if (loaded === 6) {
+            if (texDatas.mipmapCount === 1) texture.minFilter = LinearFilter;
+            texture.image = images;
+            texture.format = texDatas.format;
+            texture.needsUpdate = true;
+            if (onLoad) onLoad(texture);
+          }
+        }, onProgress, onError);
+      }
+      if (Array.isArray(url)) {
+        for (let i = 0, il = url.length; i < il; ++i) {
+          loadTexture(i);
+        }
+      } else {
+        loader.load(url, function(buffer) {
+          const texDatas = scope.parse(buffer, true);
+          if (texDatas.isCubemap) {
+            const faces = texDatas.mipmaps.length / texDatas.mipmapCount;
+            for (let f = 0; f < faces; f++) {
+              images[f] = { mipmaps: [] };
+              for (let i = 0; i < texDatas.mipmapCount; i++) {
+                images[f].mipmaps.push(texDatas.mipmaps[f * texDatas.mipmapCount + i]);
+                images[f].format = texDatas.format;
+                images[f].width = texDatas.width;
+                images[f].height = texDatas.height;
+              }
+            }
+            texture.image = images;
+          } else {
+            texture.image.width = texDatas.width;
+            texture.image.height = texDatas.height;
+            texture.mipmaps = texDatas.mipmaps;
+          }
+          if (texDatas.mipmapCount === 1) {
+            texture.minFilter = LinearFilter;
+          }
+          texture.format = texDatas.format;
+          texture.needsUpdate = true;
+          if (onLoad) onLoad(texture);
+        }, onProgress, onError);
+      }
+      return texture;
+    }
+  };
+  var _loading = /* @__PURE__ */ new WeakMap();
+  var ImageLoader = class extends Loader {
+    /**
+     * Constructs a new image loader.
+     *
+     * @param {LoadingManager} [manager] - The loading manager.
+     */
+    constructor(manager) {
+      super(manager);
+    }
+    /**
+     * Starts loading from the given URL and passes the loaded image
+     * to the `onLoad()` callback. The method also returns a new `Image` object which can
+     * directly be used for texture creation. If you do it this way, the texture
+     * may pop up in your scene once the respective loading process is finished.
+     *
+     * @param {string} url - The path/URL of the file to be loaded. This can also be a data URI.
+     * @param {function(Image)} onLoad - Executed when the loading process has been finished.
+     * @param {onProgressCallback} onProgress - Unsupported in this loader.
+     * @param {onErrorCallback} onError - Executed when errors occur.
+     * @return {Image} The image.
+     */
+    load(url, onLoad, onProgress, onError) {
+      if (this.path !== void 0) url = this.path + url;
+      url = this.manager.resolveURL(url);
+      const scope = this;
+      const cached = Cache.get(`image:${url}`);
+      if (cached !== void 0) {
+        if (cached.complete === true) {
+          scope.manager.itemStart(url);
+          setTimeout(function() {
+            if (onLoad) onLoad(cached);
+            scope.manager.itemEnd(url);
+          }, 0);
+        } else {
+          let arr = _loading.get(cached);
+          if (arr === void 0) {
+            arr = [];
+            _loading.set(cached, arr);
+          }
+          arr.push({ onLoad, onError });
+        }
+        return cached;
+      }
+      const image = createElementNS("img");
+      function onImageLoad() {
+        removeEventListeners();
+        if (onLoad) onLoad(this);
+        const callbacks = _loading.get(this) || [];
+        for (let i = 0; i < callbacks.length; i++) {
+          const callback = callbacks[i];
+          if (callback.onLoad) callback.onLoad(this);
+        }
+        _loading.delete(this);
+        scope.manager.itemEnd(url);
+      }
+      function onImageError(event) {
+        removeEventListeners();
+        if (onError) onError(event);
+        Cache.remove(`image:${url}`);
+        const callbacks = _loading.get(this) || [];
+        for (let i = 0; i < callbacks.length; i++) {
+          const callback = callbacks[i];
+          if (callback.onError) callback.onError(event);
+        }
+        _loading.delete(this);
+        scope.manager.itemError(url);
+        scope.manager.itemEnd(url);
+      }
+      function removeEventListeners() {
+        image.removeEventListener("load", onImageLoad, false);
+        image.removeEventListener("error", onImageError, false);
+      }
+      image.addEventListener("load", onImageLoad, false);
+      image.addEventListener("error", onImageError, false);
+      if (url.slice(0, 5) !== "data:") {
+        if (this.crossOrigin !== void 0) image.crossOrigin = this.crossOrigin;
+      }
+      Cache.add(`image:${url}`, image);
+      scope.manager.itemStart(url);
+      image.fetchPriority = this.priority;
+      image.src = url;
+      return image;
+    }
+  };
+  var CubeTextureLoader = class extends Loader {
+    /**
+     * Constructs a new cube texture loader.
+     *
+     * @param {LoadingManager} [manager] - The loading manager.
+     */
+    constructor(manager) {
+      super(manager);
+    }
+    /**
+     * Starts loading from the given URL and pass the fully loaded cube texture
+     * to the `onLoad()` callback. The method also returns a new cube texture object which can
+     * directly be used for material creation. If you do it this way, the cube texture
+     * may pop up in your scene once the respective loading process is finished.
+     *
+     * @param {Array<string>} urls - Array of 6 URLs to images, one for each side of the
+     * cube texture. The urls should be specified in the following order: pos-x,
+     * neg-x, pos-y, neg-y, pos-z, neg-z. An array of data URIs are allowed as well.
+     * @param {function(CubeTexture)} onLoad - Executed when the loading process has been finished.
+     * @param {onProgressCallback} onProgress - Unsupported in this loader.
+     * @param {onErrorCallback} onError - Executed when errors occur.
+     * @return {CubeTexture} The cube texture.
+     */
+    load(urls, onLoad, onProgress, onError) {
+      const texture = new CubeTexture();
+      texture.colorSpace = SRGBColorSpace;
+      const loader = new ImageLoader(this.manager);
+      loader.setPriority(this.priority);
+      loader.setCache(this.cache);
+      loader.setCrossOrigin(this.crossOrigin);
+      loader.setPath(this.path);
+      let loaded = 0;
+      function loadTexture(i) {
+        loader.load(urls[i], function(image) {
+          texture.images[i] = image;
+          loaded++;
+          if (loaded === 6) {
+            texture.needsUpdate = true;
+            if (onLoad) onLoad(texture);
+          }
+        }, void 0, onError);
+      }
+      for (let i = 0; i < urls.length; ++i) {
+        loadTexture(i);
+      }
+      return texture;
+    }
+  };
+  var DataTextureLoader = class extends Loader {
+    /**
+     * Constructs a new data texture loader.
+     *
+     * @param {LoadingManager} [manager] - The loading manager.
+     */
+    constructor(manager) {
+      super(manager);
+    }
+    /**
+     * Starts loading from the given URL and passes the loaded data texture
+     * to the `onLoad()` callback. The method also returns a new texture object which can
+     * directly be used for material creation. If you do it this way, the texture
+     * may pop up in your scene once the respective loading process is finished.
+     *
+     * @param {string} url - The path/URL of the file to be loaded. This can also be a data URI.
+     * @param {function(DataTexture)} onLoad - Executed when the loading process has been finished.
+     * @param {onProgressCallback} onProgress - Executed while the loading is in progress.
+     * @param {onErrorCallback} onError - Executed when errors occur.
+     * @return {DataTexture} The data texture.
+     */
+    load(url, onLoad, onProgress, onError) {
+      const scope = this;
+      const texture = new DataTexture();
+      const loader = new FileLoader(this.manager);
+      loader.setPriority(this.priority);
+      loader.setCache(this.cache);
+      loader.setResponseType("arraybuffer");
+      loader.setRequestHeader(this.requestHeader);
+      loader.setPath(this.path);
+      loader.setWithCredentials(scope.withCredentials);
+      loader.load(url, function(buffer) {
+        let texData;
+        try {
+          texData = scope.parse(buffer);
+        } catch (e) {
+          if (onError !== void 0) {
+            onError(e);
+          } else {
+            error(e);
+          }
+          return;
+        }
+        scope._applyTexData(texture, texData);
+        if (onLoad) onLoad(texture, texData);
+      }, onProgress, onError);
+      return texture;
+    }
+    /**
+     * Parses the given buffer and returns a configured data texture. Use this method
+     * for parsing texture data that is already in memory (e.g. drag and drop or data
+     * loaded from a server) without going through {@link DataTextureLoader#load}.
+     *
+     * @param {ArrayBuffer} buffer - The raw texture data.
+     * @return {DataTexture} The data texture.
+     */
+    createDataTexture(buffer) {
+      const texture = new DataTexture();
+      this._applyTexData(texture, this.parse(buffer));
+      return texture;
+    }
+    /**
+     * Applies the given parsed texture data to the given data texture.
+     *
+     * @private
+     * @param {DataTexture} texture - The data texture.
+     * @param {DataTextureLoader~TexData} texData - The parsed texture data.
+     */
+    _applyTexData(texture, texData) {
+      if (texData.image !== void 0) {
+        texture.image = texData.image;
+      } else if (texData.data !== void 0) {
+        texture.image.width = texData.width;
+        texture.image.height = texData.height;
+        texture.image.data = texData.data;
+      }
+      texture.wrapS = texData.wrapS !== void 0 ? texData.wrapS : ClampToEdgeWrapping;
+      texture.wrapT = texData.wrapT !== void 0 ? texData.wrapT : ClampToEdgeWrapping;
+      texture.magFilter = texData.magFilter !== void 0 ? texData.magFilter : LinearFilter;
+      texture.minFilter = texData.minFilter !== void 0 ? texData.minFilter : LinearFilter;
+      texture.anisotropy = texData.anisotropy !== void 0 ? texData.anisotropy : 1;
+      if (texData.colorSpace !== void 0) {
+        texture.colorSpace = texData.colorSpace;
+      }
+      if (texData.flipY !== void 0) {
+        texture.flipY = texData.flipY;
+      }
+      if (texData.format !== void 0) {
+        texture.format = texData.format;
+      }
+      if (texData.type !== void 0) {
+        texture.type = texData.type;
+      }
+      if (texData.mipmaps !== void 0) {
+        texture.mipmaps = texData.mipmaps;
+        texture.minFilter = LinearMipmapLinearFilter;
+      }
+      if (texData.mipmapCount === 1) {
+        texture.minFilter = LinearFilter;
+      }
+      if (texData.generateMipmaps !== void 0) {
+        texture.generateMipmaps = texData.generateMipmaps;
+      }
+      texture.needsUpdate = true;
+    }
+  };
+  var TextureLoader = class extends Loader {
+    /**
+     * Constructs a new texture loader.
+     *
+     * @param {LoadingManager} [manager] - The loading manager.
+     */
+    constructor(manager) {
+      super(manager);
+    }
+    /**
+     * Starts loading from the given URL and pass the fully loaded texture
+     * to the `onLoad()` callback. The method also returns a new texture object which can
+     * directly be used for material creation. If you do it this way, the texture
+     * may pop up in your scene once the respective loading process is finished.
+     *
+     * @param {string} url - The path/URL of the file to be loaded. This can also be a data URI.
+     * @param {function(Texture)} [onLoad] - Executed when the loading process has been finished.
+     * @param {onProgressCallback} [onProgress] - Unsupported in this loader.
+     * @param {onErrorCallback} [onError] - Executed when errors occur.
+     * @return {Texture} The texture.
+     */
+    load(url, onLoad, onProgress, onError) {
+      const texture = new Texture();
+      const loader = new ImageLoader(this.manager);
+      loader.setPriority(this.priority);
+      loader.setCache(this.cache);
+      loader.setCrossOrigin(this.crossOrigin);
+      loader.setPath(this.path);
+      loader.load(url, function(image) {
+        texture.image = image;
+        texture.needsUpdate = true;
+        if (onLoad !== void 0) {
+          onLoad(texture);
+        }
+      }, onProgress, onError);
+      return texture;
+    }
+  };
+  var Light = class extends Object3D {
+    /**
+     * Registers the node class that `WebGPURenderer` uses to shade lights of this type.
+     *
+     * @param {AnalyticLightNode.constructor} lightNodeClass - The light node class.
+     */
+    static registerNode(lightNodeClass) {
+      this.prototype._lightNode = lightNodeClass;
+    }
+    /**
+     * Constructs a new light.
+     *
+     * @param {(number|Color|string)} [color=0xffffff] - The light's color.
+     * @param {number} [intensity=1] - The light's strength/intensity.
+     */
+    constructor(color, intensity = 1) {
+      super();
+      this.isLight = true;
+      this.type = "Light";
+      this.color = new Color(color);
+      this.intensity = intensity;
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.color.copy(source.color);
+      this.intensity = source.intensity;
+      return this;
+    }
+    toJSON(meta) {
+      const data = super.toJSON(meta);
+      data.object.color = this.color.getHex();
+      data.object.intensity = this.intensity;
+      return data;
+    }
+  };
+  var HemisphereLight = class extends Light {
+    /**
+     * Constructs a new hemisphere light.
+     *
+     * @param {(number|Color|string)} [skyColor=0xffffff] - The light's sky color.
+     * @param {(number|Color|string)} [groundColor=0xffffff] - The light's ground color.
+     * @param {number} [intensity=1] - The light's strength/intensity.
+     */
+    constructor(skyColor, groundColor, intensity) {
+      super(skyColor, intensity);
+      this.isHemisphereLight = true;
+      this.type = "HemisphereLight";
+      this.position.copy(Object3D.DEFAULT_UP);
+      this.updateMatrix();
+      this.groundColor = new Color(groundColor);
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.groundColor.copy(source.groundColor);
+      return this;
+    }
+    toJSON(meta) {
+      const data = super.toJSON(meta);
+      data.object.groundColor = this.groundColor.getHex();
+      return data;
+    }
+  };
+  var _projScreenMatrix = /* @__PURE__ */ new Matrix4();
+  var _lightPositionWorld = /* @__PURE__ */ new Vector3();
+  var _lookTarget = /* @__PURE__ */ new Vector3();
+  var LightShadow = class {
+    /**
+     * Constructs a new light shadow.
+     *
+     * @param {Camera} camera - The light's view of the world.
+     */
+    constructor(camera) {
+      this.camera = camera;
+      this.intensity = 1;
+      this.bias = 0;
+      this.biasNode = null;
+      this.normalBias = 0;
+      this.radius = 1;
+      this.blurSamples = 8;
+      this.mapSize = new Vector2(512, 512);
+      this.mapType = UnsignedByteType;
+      this.map = null;
+      this.mapPass = null;
+      this.matrix = new Matrix4();
+      this.autoUpdate = true;
+      this.needsUpdate = false;
+      this._frustum = new Frustum();
+      this._frameExtents = new Vector2(1, 1);
+      this._viewportCount = 1;
+      this._viewports = [
+        new Vector4(0, 0, 1, 1)
+      ];
+    }
+    /**
+     * Used internally by the renderer to get the number of viewports that need
+     * to be rendered for this shadow.
+     *
+     * @return {number} The viewport count.
+     */
+    getViewportCount() {
+      return this._viewportCount;
+    }
+    /**
+     * Used internally by the renderer to get the camera that renders the given viewport.
+     *
+     * @param {number} [viewportIndex=0] - The viewport index.
+     * @return {Camera} The shadow camera.
+     */
+    getCamera() {
+      return this.camera;
+    }
+    /**
+     * Gets the shadow cameras frustum. Used internally by the renderer to cull objects.
+     *
+     * @return {Frustum} The shadow camera frustum.
+     */
+    getFrustum() {
+      return this._frustum;
+    }
+    /**
+     * Update the matrices for the camera and shadow, used internally by the renderer.
+     *
+     * @param {Light} light - The light for which the shadow is being rendered.
+     */
+    updateMatrices(light) {
+      const shadowCamera = this.camera;
+      _lightPositionWorld.setFromMatrixPosition(light.matrixWorld);
+      shadowCamera.position.copy(_lightPositionWorld);
+      _lookTarget.setFromMatrixPosition(light.target.matrixWorld);
+      shadowCamera.lookAt(_lookTarget);
+      shadowCamera.updateMatrixWorld();
+      this._updateMatrix(shadowCamera, this.matrix, this._frustum);
+    }
+    /**
+     * Updates a shadow projection matrix and its corresponding frustum.
+     *
+     * @private
+     * @param {Camera} shadowCamera - The shadow camera.
+     * @param {Matrix4} shadowMatrix - The target shadow matrix.
+     * @param {Frustum} frustum - The target frustum.
+     * @param {Vector4} [viewport] - The viewport within the shadow atlas.
+     */
+    _updateMatrix(shadowCamera, shadowMatrix, frustum, viewport) {
+      _projScreenMatrix.multiplyMatrices(shadowCamera.projectionMatrix, shadowCamera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(_projScreenMatrix, shadowCamera.coordinateSystem, shadowCamera.reversedDepth);
+      const frameExtents = this._frameExtents;
+      const scaleX = viewport ? viewport.z / frameExtents.x : 1;
+      const scaleY = viewport ? viewport.w / frameExtents.y : 1;
+      const offsetX = viewport ? viewport.x / frameExtents.x : 0;
+      const offsetY = viewport ? viewport.y / frameExtents.y : 0;
+      if (shadowCamera.coordinateSystem === WebGPUCoordinateSystem || shadowCamera.reversedDepth) {
+        shadowMatrix.set(
+          0.5 * scaleX,
+          0,
+          0,
+          0.5 * scaleX + offsetX,
+          0,
+          0.5 * scaleY,
+          0,
+          0.5 * scaleY + offsetY,
+          0,
+          0,
+          1,
+          0,
+          // Identity Z (preserving the correct [0, 1] range from the projection matrix)
+          0,
+          0,
+          0,
+          1
+        );
+      } else {
+        shadowMatrix.set(
+          0.5 * scaleX,
+          0,
+          0,
+          0.5 * scaleX + offsetX,
+          0,
+          0.5 * scaleY,
+          0,
+          0.5 * scaleY + offsetY,
+          0,
+          0,
+          0.5,
+          0.5,
+          0,
+          0,
+          0,
+          1
+        );
+      }
+      shadowMatrix.multiply(_projScreenMatrix);
+    }
+    /**
+     * Returns a viewport definition for the given viewport index.
+     *
+     * @param {number} viewportIndex - The viewport index.
+     * @return {Vector4} The viewport.
+     */
+    getViewport(viewportIndex) {
+      return this._viewports[viewportIndex];
+    }
+    /**
+     * Returns the frame extends.
+     *
+     * @return {Vector2} The frame extends.
+     */
+    getFrameExtents() {
+      return this._frameExtents;
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      if (this.map) {
+        this.map.dispose();
+      }
+      if (this.mapPass) {
+        this.mapPass.dispose();
+      }
+    }
+    /**
+     * Copies the values of the given light shadow instance to this instance.
+     *
+     * @param {LightShadow} source - The light shadow to copy.
+     * @return {LightShadow} A reference to this light shadow instance.
+     */
+    copy(source) {
+      this.camera = source.camera.clone();
+      this.intensity = source.intensity;
+      this.bias = source.bias;
+      this.radius = source.radius;
+      this.autoUpdate = source.autoUpdate;
+      this.needsUpdate = source.needsUpdate;
+      this.normalBias = source.normalBias;
+      this.blurSamples = source.blurSamples;
+      this.mapSize.copy(source.mapSize);
+      this.mapType = source.mapType;
+      this.biasNode = source.biasNode;
+      return this;
+    }
+    /**
+     * Returns a new light shadow instance with copied values from this instance.
+     *
+     * @return {LightShadow} A clone of this instance.
+     */
+    clone() {
+      return new this.constructor().copy(this);
+    }
+    /**
+     * Serializes the light shadow into JSON.
+     *
+     * @return {Object} A JSON object representing the serialized light shadow.
+     * @see {@link ObjectLoader#parse}
+     */
+    toJSON() {
+      const object = {};
+      object.intensity = this.intensity;
+      object.bias = this.bias;
+      object.normalBias = this.normalBias;
+      object.radius = this.radius;
+      object.blurSamples = this.blurSamples;
+      object.mapSize = this.mapSize.toArray();
+      object.mapType = this.mapType;
+      object.camera = this.camera.toJSON(false).object;
+      delete object.camera.matrix;
+      return object;
+    }
+  };
+  var _position$2 = /* @__PURE__ */ new Vector3();
+  var _quaternion$2 = /* @__PURE__ */ new Quaternion();
+  var _scale$2 = /* @__PURE__ */ new Vector3();
+  var Camera = class extends Object3D {
+    /**
+     * Constructs a new camera.
+     */
+    constructor() {
+      super();
+      this.isCamera = true;
+      this.type = "Camera";
+      this.matrixWorldInverse = new Matrix4();
+      this.projectionMatrix = new Matrix4();
+      this.projectionMatrixInverse = new Matrix4();
+      this.coordinateSystem = WebGLCoordinateSystem;
+      this._reversedDepth = false;
+    }
+    /**
+     * The flag that indicates whether the camera uses a reversed depth buffer.
+     *
+     * @type {boolean}
+     * @default false
+     */
+    get reversedDepth() {
+      return this._reversedDepth;
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.matrixWorldInverse.copy(source.matrixWorldInverse);
+      this.projectionMatrix.copy(source.projectionMatrix);
+      this.projectionMatrixInverse.copy(source.projectionMatrixInverse);
+      this.coordinateSystem = source.coordinateSystem;
+      return this;
+    }
+    /**
+     * Returns a vector representing the ("look") direction of the 3D object in world space.
+     *
+     * This method is overwritten since cameras have a different forward vector compared to other
+     * 3D objects. A camera looks down its local, negative z-axis by default.
+     *
+     * @param {Vector3} target - The target vector the result is stored to.
+     * @return {Vector3} The 3D object's direction in world space.
+     */
+    getWorldDirection(target) {
+      return super.getWorldDirection(target).negate();
+    }
+    updateMatrixWorld(force) {
+      super.updateMatrixWorld(force);
+      this.matrixWorld.decompose(_position$2, _quaternion$2, _scale$2);
+      if (_scale$2.x === 1 && _scale$2.y === 1 && _scale$2.z === 1) {
+        this.matrixWorldInverse.copy(this.matrixWorld).invert();
+      } else {
+        this.matrixWorldInverse.compose(_position$2, _quaternion$2, _scale$2.set(1, 1, 1)).invert();
+      }
+    }
+    updateWorldMatrix(updateParents, updateChildren, force = false) {
+      super.updateWorldMatrix(updateParents, updateChildren, force);
+      this.matrixWorld.decompose(_position$2, _quaternion$2, _scale$2);
+      if (_scale$2.x === 1 && _scale$2.y === 1 && _scale$2.z === 1) {
+        this.matrixWorldInverse.copy(this.matrixWorld).invert();
+      } else {
+        this.matrixWorldInverse.compose(_position$2, _quaternion$2, _scale$2.set(1, 1, 1)).invert();
+      }
+    }
+    clone() {
+      return new this.constructor().copy(this);
+    }
+  };
+  var _v3$1 = /* @__PURE__ */ new Vector3();
+  var _minTarget = /* @__PURE__ */ new Vector2();
+  var _maxTarget = /* @__PURE__ */ new Vector2();
+  var PerspectiveCamera = class extends Camera {
+    /**
+     * Constructs a new perspective camera.
+     *
+     * @param {number} [fov=50] - The vertical field of view.
+     * @param {number} [aspect=1] - The aspect ratio.
+     * @param {number} [near=0.1] - The camera's near plane.
+     * @param {number} [far=2000] - The camera's far plane.
+     */
+    constructor(fov2 = 50, aspect2 = 1, near = 0.1, far = 2e3) {
+      super();
+      this.isPerspectiveCamera = true;
+      this.type = "PerspectiveCamera";
+      this.fov = fov2;
+      this.zoom = 1;
+      this.near = near;
+      this.far = far;
+      this.focus = 10;
+      this.aspect = aspect2;
+      this.view = null;
+      this.filmGauge = 35;
+      this.filmOffset = 0;
+      this.updateProjectionMatrix();
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.fov = source.fov;
+      this.zoom = source.zoom;
+      this.near = source.near;
+      this.far = source.far;
+      this.focus = source.focus;
+      this.aspect = source.aspect;
+      this.view = source.view === null ? null : Object.assign({}, source.view);
+      this.filmGauge = source.filmGauge;
+      this.filmOffset = source.filmOffset;
+      return this;
+    }
+    /**
+     * Sets the FOV by focal length in respect to the current {@link PerspectiveCamera#filmGauge}.
+     *
+     * The default film gauge is 35, so that the focal length can be specified for
+     * a 35mm (full frame) camera.
+     *
+     * @param {number} focalLength - Values for focal length and film gauge must have the same unit.
+     */
+    setFocalLength(focalLength) {
+      const vExtentSlope = 0.5 * this.getFilmHeight() / focalLength;
+      this.fov = RAD2DEG * 2 * Math.atan(vExtentSlope);
+      this.updateProjectionMatrix();
+    }
+    /**
+     * Returns the focal length from the current {@link PerspectiveCamera#fov} and
+     * {@link PerspectiveCamera#filmGauge}.
+     *
+     * @return {number} The computed focal length.
+     */
+    getFocalLength() {
+      const vExtentSlope = Math.tan(DEG2RAD * 0.5 * this.fov);
+      return 0.5 * this.getFilmHeight() / vExtentSlope;
+    }
+    /**
+     * Returns the current vertical field of view angle in degrees considering {@link PerspectiveCamera#zoom}.
+     *
+     * @return {number} The effective FOV.
+     */
+    getEffectiveFOV() {
+      return RAD2DEG * 2 * Math.atan(
+        Math.tan(DEG2RAD * 0.5 * this.fov) / this.zoom
+      );
+    }
+    /**
+     * Returns the width of the image on the film. If {@link PerspectiveCamera#aspect} is greater than or
+     * equal to one (landscape format), the result equals {@link PerspectiveCamera#filmGauge}.
+     *
+     * @return {number} The film width.
+     */
+    getFilmWidth() {
+      return this.filmGauge * Math.min(this.aspect, 1);
+    }
+    /**
+     * Returns the height of the image on the film. If {@link PerspectiveCamera#aspect} is greater than or
+     * equal to one (landscape format), the result equals {@link PerspectiveCamera#filmGauge}.
+     *
+     * @return {number} The film width.
+     */
+    getFilmHeight() {
+      return this.filmGauge / Math.max(this.aspect, 1);
+    }
+    /**
+     * Computes the 2D bounds of the camera's viewable rectangle at a given distance along the viewing direction.
+     * Sets `minTarget` and `maxTarget` to the coordinates of the lower-left and upper-right corners of the view rectangle.
+     *
+     * @param {number} distance - The viewing distance.
+     * @param {Vector2} minTarget - The lower-left corner of the view rectangle is written into this vector.
+     * @param {Vector2} maxTarget - The upper-right corner of the view rectangle is written into this vector.
+     */
+    getViewBounds(distance, minTarget, maxTarget) {
+      _v3$1.set(-1, -1, 0.5).applyMatrix4(this.projectionMatrixInverse);
+      minTarget.set(_v3$1.x, _v3$1.y).multiplyScalar(-distance / _v3$1.z);
+      _v3$1.set(1, 1, 0.5).applyMatrix4(this.projectionMatrixInverse);
+      maxTarget.set(_v3$1.x, _v3$1.y).multiplyScalar(-distance / _v3$1.z);
+    }
+    /**
+     * Computes the width and height of the camera's viewable rectangle at a given distance along the viewing direction.
+     *
+     * @param {number} distance - The viewing distance.
+     * @param {Vector2} target - The target vector that is used to store result where x is width and y is height.
+     * @returns {Vector2} The view size.
+     */
+    getViewSize(distance, target) {
+      this.getViewBounds(distance, _minTarget, _maxTarget);
+      return target.subVectors(_maxTarget, _minTarget);
+    }
+    /**
+     * Sets an offset in a larger frustum. This is useful for multi-window or
+     * multi-monitor/multi-machine setups.
+     *
+     * For example, if you have 3x2 monitors and each monitor is 1920x1080 and
+     * the monitors are in grid like this
+     *```
+     *   +---+---+---+
+     *   | A | B | C |
+     *   +---+---+---+
+     *   | D | E | F |
+     *   +---+---+---+
+     *```
+     * then for each monitor you would call it like this:
+     *```js
+     * const w = 1920;
+     * const h = 1080;
+     * const fullWidth = w * 3;
+     * const fullHeight = h * 2;
+     *
+     * // --A--
+     * camera.setViewOffset( fullWidth, fullHeight, w * 0, h * 0, w, h );
+     * // --B--
+     * camera.setViewOffset( fullWidth, fullHeight, w * 1, h * 0, w, h );
+     * // --C--
+     * camera.setViewOffset( fullWidth, fullHeight, w * 2, h * 0, w, h );
+     * // --D--
+     * camera.setViewOffset( fullWidth, fullHeight, w * 0, h * 1, w, h );
+     * // --E--
+     * camera.setViewOffset( fullWidth, fullHeight, w * 1, h * 1, w, h );
+     * // --F--
+     * camera.setViewOffset( fullWidth, fullHeight, w * 2, h * 1, w, h );
+     * ```
+     *
+     * Note there is no reason monitors have to be the same size or in a grid.
+     *
+     * @param {number} fullWidth - The full width of multiview setup.
+     * @param {number} fullHeight - The full height of multiview setup.
+     * @param {number} x - The horizontal offset of the subcamera.
+     * @param {number} y - The vertical offset of the subcamera.
+     * @param {number} width - The width of subcamera.
+     * @param {number} height - The height of subcamera.
+     */
+    setViewOffset(fullWidth, fullHeight, x, y, width, height) {
+      this.aspect = fullWidth / fullHeight;
+      if (this.view === null) {
+        this.view = {
+          enabled: true,
+          fullWidth: 1,
+          fullHeight: 1,
+          offsetX: 0,
+          offsetY: 0,
+          width: 1,
+          height: 1
+        };
+      }
+      this.view.enabled = true;
+      this.view.fullWidth = fullWidth;
+      this.view.fullHeight = fullHeight;
+      this.view.offsetX = x;
+      this.view.offsetY = y;
+      this.view.width = width;
+      this.view.height = height;
+      this.updateProjectionMatrix();
+    }
+    /**
+     * Removes the view offset from the projection matrix.
+     */
+    clearViewOffset() {
+      if (this.view !== null) {
+        this.view.enabled = false;
+      }
+      this.updateProjectionMatrix();
+    }
+    /**
+     * Updates the camera's projection matrix. Must be called after any change of
+     * camera properties.
+     */
+    updateProjectionMatrix() {
+      const near = this.near;
+      let top = near * Math.tan(DEG2RAD * 0.5 * this.fov) / this.zoom;
+      let height = 2 * top;
+      let width = this.aspect * height;
+      let left = -0.5 * width;
+      const view = this.view;
+      if (this.view !== null && this.view.enabled) {
+        const fullWidth = view.fullWidth, fullHeight = view.fullHeight;
+        left += view.offsetX * width / fullWidth;
+        top -= view.offsetY * height / fullHeight;
+        width *= view.width / fullWidth;
+        height *= view.height / fullHeight;
+      }
+      const skew = this.filmOffset;
+      if (skew !== 0) left += near * skew / this.getFilmWidth();
+      this.projectionMatrix.makePerspective(left, left + width, top, top - height, near, this.far, this.coordinateSystem, this.reversedDepth);
+      this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
+    }
+    toJSON(meta) {
+      const data = super.toJSON(meta);
+      data.object.fov = this.fov;
+      data.object.zoom = this.zoom;
+      data.object.near = this.near;
+      data.object.far = this.far;
+      data.object.focus = this.focus;
+      data.object.aspect = this.aspect;
+      if (this.view !== null) data.object.view = Object.assign({}, this.view);
+      data.object.filmGauge = this.filmGauge;
+      data.object.filmOffset = this.filmOffset;
+      return data;
+    }
+  };
+  var SpotLightShadow = class extends LightShadow {
+    /**
+     * Constructs a new spot light shadow.
+     */
+    constructor() {
+      super(new PerspectiveCamera(50, 1, 0.5, 500));
+      this.isSpotLightShadow = true;
+      this.focus = 1;
+      this.aspect = 1;
+    }
+    updateMatrices(light) {
+      const camera = this.camera;
+      const fov2 = RAD2DEG * 2 * light.angle * this.focus;
+      const aspect2 = this.mapSize.width / this.mapSize.height * this.aspect;
+      const far = light.distance || camera.far;
+      if (fov2 !== camera.fov || aspect2 !== camera.aspect || far !== camera.far) {
+        camera.fov = fov2;
+        camera.aspect = aspect2;
+        camera.far = far;
+        camera.updateProjectionMatrix();
+      }
+      super.updateMatrices(light);
+    }
