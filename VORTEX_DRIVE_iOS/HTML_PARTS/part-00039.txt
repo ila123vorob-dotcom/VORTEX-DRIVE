@@ -1,0 +1,1000 @@
+					gl_FragColor.rgb = ReinhardToneMapping( gl_FragColor.rgb );
+				#elif defined( CINEON_TONE_MAPPING )
+					gl_FragColor.rgb = CineonToneMapping( gl_FragColor.rgb );
+				#elif defined( ACES_FILMIC_TONE_MAPPING )
+					gl_FragColor.rgb = ACESFilmicToneMapping( gl_FragColor.rgb );
+				#elif defined( AGX_TONE_MAPPING )
+					gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );
+				#elif defined( NEUTRAL_TONE_MAPPING )
+					gl_FragColor.rgb = NeutralToneMapping( gl_FragColor.rgb );
+				#elif defined( CUSTOM_TONE_MAPPING )
+					gl_FragColor.rgb = CustomToneMapping( gl_FragColor.rgb );
+				#endif
+
+				#ifdef SRGB_TRANSFER
+					gl_FragColor = sRGBTransferOETF( gl_FragColor );
+				#endif
+			}`
+      ),
+      depthTest: false,
+      depthWrite: false
+    });
+    const mesh = new Mesh(geometry, material);
+    const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    let _outputColorSpace = null;
+    let _outputToneMapping = null;
+    let _isCompositing = false;
+    let _savedToneMapping;
+    let _savedRenderTarget = null;
+    let _effects = [];
+    let _hasRenderPass = false;
+    this.setSize = function(width2, height2) {
+      targetScene.setSize(width2, height2);
+      if (targetA !== null) targetA.setSize(width2, height2);
+      if (targetB !== null) targetB.setSize(width2, height2);
+      for (let i = 0; i < _effects.length; i++) {
+        const effect = _effects[i];
+        if (effect.setSize) effect.setSize(width2, height2);
+      }
+    };
+    this.setEffects = function(effects) {
+      _effects = effects;
+      _hasRenderPass = _effects.length > 0 && _effects[0].isRenderPass === true;
+      const width2 = targetScene.width;
+      const height2 = targetScene.height;
+      if (_effects.length > 0 && targetA === null) {
+        targetA = new WebGLRenderTarget(width2, height2, { type: HalfFloatType, depthBuffer: false, stencilBuffer: false });
+        targetB = new WebGLRenderTarget(width2, height2, { type: HalfFloatType, depthBuffer: false, stencilBuffer: false });
+      }
+      const needsDepthTexture = depth === true && _effects.some((effect) => effect.needsDepthTexture === true);
+      if (needsDepthTexture !== (targetScene.depthTexture !== null)) {
+        if (needsDepthTexture === true && depthTexture === null) {
+          depthTexture = new DepthTexture(width2, height2);
+          if (stencil === true) {
+            depthTexture.format = DepthStencilFormat;
+            depthTexture.type = UnsignedInt248Type;
+          }
+        }
+        targetScene.dispose();
+        targetScene.depthTexture = needsDepthTexture ? depthTexture : null;
+        targetScene.resolveDepthBuffer = needsDepthTexture;
+        targetScene.storeMultisampledDepthBuffer = needsDepthTexture;
+      }
+      for (let i = 0; i < _effects.length; i++) {
+        const effect = _effects[i];
+        if (effect.setSize) effect.setSize(width2, height2);
+        if (needsDepthTexture && effect.needsDepthTexture === true && effect.setDepthTexture) effect.setDepthTexture(depthTexture);
+      }
+    };
+    this.begin = function(renderer, renderTarget) {
+      if (_isCompositing) return false;
+      if (renderer.toneMapping === NoToneMapping && _effects.length === 0) return false;
+      _savedRenderTarget = renderTarget;
+      if (renderTarget !== null) {
+        const width2 = renderTarget.width;
+        const height2 = renderTarget.height;
+        if (targetScene.width !== width2 || targetScene.height !== height2) {
+          this.setSize(width2, height2);
+        }
+      }
+      if (_hasRenderPass === false) {
+        renderer.setRenderTarget(targetScene);
+      }
+      _savedToneMapping = renderer.toneMapping;
+      renderer.toneMapping = NoToneMapping;
+      return true;
+    };
+    this.hasRenderPass = function() {
+      return _hasRenderPass;
+    };
+    this.end = function(renderer, deltaTime) {
+      renderer.toneMapping = _savedToneMapping;
+      _isCompositing = true;
+      let readBuffer = targetScene;
+      let writeBuffer = targetA;
+      for (let i = 0; i < _effects.length; i++) {
+        const effect = _effects[i];
+        if (effect.enabled === false) continue;
+        effect.render(renderer, writeBuffer, readBuffer, deltaTime);
+        if (effect.needsSwap !== false) {
+          readBuffer = writeBuffer;
+          writeBuffer = writeBuffer === targetA ? targetB : targetA;
+        }
+      }
+      if (_outputColorSpace !== renderer.outputColorSpace || _outputToneMapping !== renderer.toneMapping) {
+        _outputColorSpace = renderer.outputColorSpace;
+        _outputToneMapping = renderer.toneMapping;
+        material.defines = {};
+        if (ColorManagement.getTransfer(_outputColorSpace) === SRGBTransfer) material.defines.SRGB_TRANSFER = "";
+        const toneMapping = toneMappingMap[_outputToneMapping];
+        if (toneMapping) material.defines[toneMapping] = "";
+        material.needsUpdate = true;
+      }
+      material.uniforms.tDiffuse.value = readBuffer.texture;
+      renderer.setRenderTarget(_savedRenderTarget);
+      renderer.render(mesh, camera);
+      _savedRenderTarget = null;
+      _isCompositing = false;
+    };
+    this.isCompositing = function() {
+      return _isCompositing;
+    };
+    this.dispose = function() {
+      targetScene.dispose();
+      if (targetA !== null) targetA.dispose();
+      if (targetB !== null) targetB.dispose();
+      geometry.dispose();
+      material.dispose();
+    };
+  }
+  var emptyTexture = /* @__PURE__ */ new Texture();
+  var emptyShadowTexture = /* @__PURE__ */ new DepthTexture(1, 1);
+  var emptyCubeShadowTexture = /* @__PURE__ */ new CubeDepthTexture(1);
+  var emptyArrayTexture = /* @__PURE__ */ new DataArrayTexture();
+  var empty3dTexture = /* @__PURE__ */ new Data3DTexture();
+  var emptyCubeTexture = /* @__PURE__ */ new CubeTexture();
+  var arrayCacheF32 = [];
+  var arrayCacheI32 = [];
+  var mat4array = new Float32Array(16);
+  var mat3array = new Float32Array(9);
+  var mat2array = new Float32Array(4);
+  function flatten(array, nBlocks, blockSize) {
+    const firstElem = array[0];
+    if (firstElem <= 0 || firstElem > 0) return array;
+    const n = nBlocks * blockSize;
+    let r = arrayCacheF32[n];
+    if (r === void 0) {
+      r = new Float32Array(n);
+      arrayCacheF32[n] = r;
+    }
+    if (nBlocks !== 0) {
+      firstElem.toArray(r, 0);
+      for (let i = 1, offset = 0; i !== nBlocks; ++i) {
+        offset += blockSize;
+        array[i].toArray(r, offset);
+      }
+    }
+    return r;
+  }
+  function arraysEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0, l = a.length; i < l; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+  function copyArray(a, b) {
+    for (let i = 0, l = b.length; i < l; i++) {
+      a[i] = b[i];
+    }
+  }
+  function allocTexUnits(textures, n) {
+    let r = arrayCacheI32[n];
+    if (r === void 0) {
+      r = new Int32Array(n);
+      arrayCacheI32[n] = r;
+    }
+    for (let i = 0; i !== n; ++i) {
+      r[i] = textures.allocateTextureUnit();
+    }
+    return r;
+  }
+  function setValueV1f(gl, v) {
+    const cache = this.cache;
+    if (cache[0] === v) return;
+    gl.uniform1f(this.addr, v);
+    cache[0] = v;
+  }
+  function setValueV2f(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y) {
+        gl.uniform2f(this.addr, v.x, v.y);
+        cache[0] = v.x;
+        cache[1] = v.y;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform2fv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueV3f(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y || cache[2] !== v.z) {
+        gl.uniform3f(this.addr, v.x, v.y, v.z);
+        cache[0] = v.x;
+        cache[1] = v.y;
+        cache[2] = v.z;
+      }
+    } else if (v.r !== void 0) {
+      if (cache[0] !== v.r || cache[1] !== v.g || cache[2] !== v.b) {
+        gl.uniform3f(this.addr, v.r, v.g, v.b);
+        cache[0] = v.r;
+        cache[1] = v.g;
+        cache[2] = v.b;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform3fv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueV4f(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y || cache[2] !== v.z || cache[3] !== v.w) {
+        gl.uniform4f(this.addr, v.x, v.y, v.z, v.w);
+        cache[0] = v.x;
+        cache[1] = v.y;
+        cache[2] = v.z;
+        cache[3] = v.w;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform4fv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueM2(gl, v) {
+    const cache = this.cache;
+    const elements = v.elements;
+    if (elements === void 0) {
+      if (arraysEqual(cache, v)) return;
+      gl.uniformMatrix2fv(this.addr, false, v);
+      copyArray(cache, v);
+    } else {
+      if (arraysEqual(cache, elements)) return;
+      mat2array.set(elements);
+      gl.uniformMatrix2fv(this.addr, false, mat2array);
+      copyArray(cache, elements);
+    }
+  }
+  function setValueM3(gl, v) {
+    const cache = this.cache;
+    const elements = v.elements;
+    if (elements === void 0) {
+      if (arraysEqual(cache, v)) return;
+      gl.uniformMatrix3fv(this.addr, false, v);
+      copyArray(cache, v);
+    } else {
+      if (arraysEqual(cache, elements)) return;
+      mat3array.set(elements);
+      gl.uniformMatrix3fv(this.addr, false, mat3array);
+      copyArray(cache, elements);
+    }
+  }
+  function setValueM4(gl, v) {
+    const cache = this.cache;
+    const elements = v.elements;
+    if (elements === void 0) {
+      if (arraysEqual(cache, v)) return;
+      gl.uniformMatrix4fv(this.addr, false, v);
+      copyArray(cache, v);
+    } else {
+      if (arraysEqual(cache, elements)) return;
+      mat4array.set(elements);
+      gl.uniformMatrix4fv(this.addr, false, mat4array);
+      copyArray(cache, elements);
+    }
+  }
+  function setValueV1i(gl, v) {
+    const cache = this.cache;
+    if (cache[0] === v) return;
+    gl.uniform1i(this.addr, v);
+    cache[0] = v;
+  }
+  function setValueV2i(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y) {
+        gl.uniform2i(this.addr, v.x, v.y);
+        cache[0] = v.x;
+        cache[1] = v.y;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform2iv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueV3i(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y || cache[2] !== v.z) {
+        gl.uniform3i(this.addr, v.x, v.y, v.z);
+        cache[0] = v.x;
+        cache[1] = v.y;
+        cache[2] = v.z;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform3iv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueV4i(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y || cache[2] !== v.z || cache[3] !== v.w) {
+        gl.uniform4i(this.addr, v.x, v.y, v.z, v.w);
+        cache[0] = v.x;
+        cache[1] = v.y;
+        cache[2] = v.z;
+        cache[3] = v.w;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform4iv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueV1ui(gl, v) {
+    const cache = this.cache;
+    if (cache[0] === v) return;
+    gl.uniform1ui(this.addr, v);
+    cache[0] = v;
+  }
+  function setValueV2ui(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y) {
+        gl.uniform2ui(this.addr, v.x, v.y);
+        cache[0] = v.x;
+        cache[1] = v.y;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform2uiv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueV3ui(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y || cache[2] !== v.z) {
+        gl.uniform3ui(this.addr, v.x, v.y, v.z);
+        cache[0] = v.x;
+        cache[1] = v.y;
+        cache[2] = v.z;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform3uiv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function setValueV4ui(gl, v) {
+    const cache = this.cache;
+    if (v.x !== void 0) {
+      if (cache[0] !== v.x || cache[1] !== v.y || cache[2] !== v.z || cache[3] !== v.w) {
+        gl.uniform4ui(this.addr, v.x, v.y, v.z, v.w);
+        cache[0] = v.x;
+        cache[1] = v.y;
+        cache[2] = v.z;
+        cache[3] = v.w;
+      }
+    } else {
+      if (arraysEqual(cache, v)) return;
+      gl.uniform4uiv(this.addr, v);
+      copyArray(cache, v);
+    }
+  }
+  function initShadowTexture(texture) {
+    if (texture.version === 0) {
+      texture.compareFunction = AlwaysCompare;
+      texture.needsUpdate = true;
+    }
+    return texture;
+  }
+  function setValueT1(gl, v, textures) {
+    const cache = this.cache;
+    const unit = textures.allocateTextureUnit();
+    if (cache[0] !== unit) {
+      gl.uniform1i(this.addr, unit);
+      cache[0] = unit;
+    }
+    let emptyTexture2D;
+    if (this.type === gl.SAMPLER_2D_SHADOW) {
+      emptyTexture2D = initShadowTexture(emptyShadowTexture);
+    } else {
+      emptyTexture2D = emptyTexture;
+    }
+    textures.setTexture2D(v || emptyTexture2D, unit);
+  }
+  function setValueT3D1(gl, v, textures) {
+    const cache = this.cache;
+    const unit = textures.allocateTextureUnit();
+    if (cache[0] !== unit) {
+      gl.uniform1i(this.addr, unit);
+      cache[0] = unit;
+    }
+    textures.setTexture3D(v || empty3dTexture, unit);
+  }
+  function setValueT6(gl, v, textures) {
+    const cache = this.cache;
+    const unit = textures.allocateTextureUnit();
+    if (cache[0] !== unit) {
+      gl.uniform1i(this.addr, unit);
+      cache[0] = unit;
+    }
+    let emptyTextureCube;
+    if (this.type === gl.SAMPLER_CUBE_SHADOW) {
+      emptyTextureCube = initShadowTexture(emptyCubeShadowTexture);
+    } else {
+      emptyTextureCube = emptyCubeTexture;
+    }
+    textures.setTextureCube(v || emptyTextureCube, unit);
+  }
+  function setValueT2DArray1(gl, v, textures) {
+    const cache = this.cache;
+    const unit = textures.allocateTextureUnit();
+    if (cache[0] !== unit) {
+      gl.uniform1i(this.addr, unit);
+      cache[0] = unit;
+    }
+    textures.setTexture2DArray(v || emptyArrayTexture, unit);
+  }
+  function getSingularSetter(type) {
+    switch (type) {
+      case 5126:
+        return setValueV1f;
+      // FLOAT
+      case 35664:
+        return setValueV2f;
+      // _VEC2
+      case 35665:
+        return setValueV3f;
+      // _VEC3
+      case 35666:
+        return setValueV4f;
+      // _VEC4
+      case 35674:
+        return setValueM2;
+      // _MAT2
+      case 35675:
+        return setValueM3;
+      // _MAT3
+      case 35676:
+        return setValueM4;
+      // _MAT4
+      case 5124:
+      case 35670:
+        return setValueV1i;
+      // INT, BOOL
+      case 35667:
+      case 35671:
+        return setValueV2i;
+      // _VEC2
+      case 35668:
+      case 35672:
+        return setValueV3i;
+      // _VEC3
+      case 35669:
+      case 35673:
+        return setValueV4i;
+      // _VEC4
+      case 5125:
+        return setValueV1ui;
+      // UINT
+      case 36294:
+        return setValueV2ui;
+      // _VEC2
+      case 36295:
+        return setValueV3ui;
+      // _VEC3
+      case 36296:
+        return setValueV4ui;
+      // _VEC4
+      case 35678:
+      // SAMPLER_2D
+      case 36198:
+      // SAMPLER_EXTERNAL_OES
+      case 36298:
+      // INT_SAMPLER_2D
+      case 36306:
+      // UNSIGNED_INT_SAMPLER_2D
+      case 35682:
+        return setValueT1;
+      case 35679:
+      // SAMPLER_3D
+      case 36299:
+      // INT_SAMPLER_3D
+      case 36307:
+        return setValueT3D1;
+      case 35680:
+      // SAMPLER_CUBE
+      case 36300:
+      // INT_SAMPLER_CUBE
+      case 36308:
+      // UNSIGNED_INT_SAMPLER_CUBE
+      case 36293:
+        return setValueT6;
+      case 36289:
+      // SAMPLER_2D_ARRAY
+      case 36303:
+      // INT_SAMPLER_2D_ARRAY
+      case 36311:
+      // UNSIGNED_INT_SAMPLER_2D_ARRAY
+      case 36292:
+        return setValueT2DArray1;
+    }
+  }
+  function setValueV1fArray(gl, v) {
+    gl.uniform1fv(this.addr, v);
+  }
+  function setValueV2fArray(gl, v) {
+    const data = flatten(v, this.size, 2);
+    gl.uniform2fv(this.addr, data);
+  }
+  function setValueV3fArray(gl, v) {
+    const data = flatten(v, this.size, 3);
+    gl.uniform3fv(this.addr, data);
+  }
+  function setValueV4fArray(gl, v) {
+    const data = flatten(v, this.size, 4);
+    gl.uniform4fv(this.addr, data);
+  }
+  function setValueM2Array(gl, v) {
+    const data = flatten(v, this.size, 4);
+    gl.uniformMatrix2fv(this.addr, false, data);
+  }
+  function setValueM3Array(gl, v) {
+    const data = flatten(v, this.size, 9);
+    gl.uniformMatrix3fv(this.addr, false, data);
+  }
+  function setValueM4Array(gl, v) {
+    const data = flatten(v, this.size, 16);
+    gl.uniformMatrix4fv(this.addr, false, data);
+  }
+  function setValueV1iArray(gl, v) {
+    gl.uniform1iv(this.addr, v);
+  }
+  function setValueV2iArray(gl, v) {
+    gl.uniform2iv(this.addr, v);
+  }
+  function setValueV3iArray(gl, v) {
+    gl.uniform3iv(this.addr, v);
+  }
+  function setValueV4iArray(gl, v) {
+    gl.uniform4iv(this.addr, v);
+  }
+  function setValueV1uiArray(gl, v) {
+    gl.uniform1uiv(this.addr, v);
+  }
+  function setValueV2uiArray(gl, v) {
+    gl.uniform2uiv(this.addr, v);
+  }
+  function setValueV3uiArray(gl, v) {
+    gl.uniform3uiv(this.addr, v);
+  }
+  function setValueV4uiArray(gl, v) {
+    gl.uniform4uiv(this.addr, v);
+  }
+  function setValueT1Array(gl, v, textures) {
+    const cache = this.cache;
+    const n = v.length;
+    const units = allocTexUnits(textures, n);
+    if (!arraysEqual(cache, units)) {
+      gl.uniform1iv(this.addr, units);
+      copyArray(cache, units);
+    }
+    let emptyTexture2D;
+    if (this.type === gl.SAMPLER_2D_SHADOW) {
+      emptyTexture2D = initShadowTexture(emptyShadowTexture);
+    } else {
+      emptyTexture2D = emptyTexture;
+    }
+    for (let i = 0; i !== n; ++i) {
+      textures.setTexture2D(v[i] || emptyTexture2D, units[i]);
+    }
+  }
+  function setValueT3DArray(gl, v, textures) {
+    const cache = this.cache;
+    const n = v.length;
+    const units = allocTexUnits(textures, n);
+    if (!arraysEqual(cache, units)) {
+      gl.uniform1iv(this.addr, units);
+      copyArray(cache, units);
+    }
+    for (let i = 0; i !== n; ++i) {
+      textures.setTexture3D(v[i] || empty3dTexture, units[i]);
+    }
+  }
+  function setValueT6Array(gl, v, textures) {
+    const cache = this.cache;
+    const n = v.length;
+    const units = allocTexUnits(textures, n);
+    if (!arraysEqual(cache, units)) {
+      gl.uniform1iv(this.addr, units);
+      copyArray(cache, units);
+    }
+    let emptyTextureCube;
+    if (this.type === gl.SAMPLER_CUBE_SHADOW) {
+      emptyTextureCube = initShadowTexture(emptyCubeShadowTexture);
+    } else {
+      emptyTextureCube = emptyCubeTexture;
+    }
+    for (let i = 0; i !== n; ++i) {
+      textures.setTextureCube(v[i] || emptyTextureCube, units[i]);
+    }
+  }
+  function setValueT2DArrayArray(gl, v, textures) {
+    const cache = this.cache;
+    const n = v.length;
+    const units = allocTexUnits(textures, n);
+    if (!arraysEqual(cache, units)) {
+      gl.uniform1iv(this.addr, units);
+      copyArray(cache, units);
+    }
+    for (let i = 0; i !== n; ++i) {
+      textures.setTexture2DArray(v[i] || emptyArrayTexture, units[i]);
+    }
+  }
+  function getPureArraySetter(type) {
+    switch (type) {
+      case 5126:
+        return setValueV1fArray;
+      // FLOAT
+      case 35664:
+        return setValueV2fArray;
+      // _VEC2
+      case 35665:
+        return setValueV3fArray;
+      // _VEC3
+      case 35666:
+        return setValueV4fArray;
+      // _VEC4
+      case 35674:
+        return setValueM2Array;
+      // _MAT2
+      case 35675:
+        return setValueM3Array;
+      // _MAT3
+      case 35676:
+        return setValueM4Array;
+      // _MAT4
+      case 5124:
+      case 35670:
+        return setValueV1iArray;
+      // INT, BOOL
+      case 35667:
+      case 35671:
+        return setValueV2iArray;
+      // _VEC2
+      case 35668:
+      case 35672:
+        return setValueV3iArray;
+      // _VEC3
+      case 35669:
+      case 35673:
+        return setValueV4iArray;
+      // _VEC4
+      case 5125:
+        return setValueV1uiArray;
+      // UINT
+      case 36294:
+        return setValueV2uiArray;
+      // _VEC2
+      case 36295:
+        return setValueV3uiArray;
+      // _VEC3
+      case 36296:
+        return setValueV4uiArray;
+      // _VEC4
+      case 35678:
+      // SAMPLER_2D
+      case 36198:
+      // SAMPLER_EXTERNAL_OES
+      case 36298:
+      // INT_SAMPLER_2D
+      case 36306:
+      // UNSIGNED_INT_SAMPLER_2D
+      case 35682:
+        return setValueT1Array;
+      case 35679:
+      // SAMPLER_3D
+      case 36299:
+      // INT_SAMPLER_3D
+      case 36307:
+        return setValueT3DArray;
+      case 35680:
+      // SAMPLER_CUBE
+      case 36300:
+      // INT_SAMPLER_CUBE
+      case 36308:
+      // UNSIGNED_INT_SAMPLER_CUBE
+      case 36293:
+        return setValueT6Array;
+      case 36289:
+      // SAMPLER_2D_ARRAY
+      case 36303:
+      // INT_SAMPLER_2D_ARRAY
+      case 36311:
+      // UNSIGNED_INT_SAMPLER_2D_ARRAY
+      case 36292:
+        return setValueT2DArrayArray;
+    }
+  }
+  var SingleUniform = class {
+    constructor(id, activeInfo, addr) {
+      this.id = id;
+      this.addr = addr;
+      this.cache = [];
+      this.type = activeInfo.type;
+      this.setValue = getSingularSetter(activeInfo.type);
+    }
+  };
+  var PureArrayUniform = class {
+    constructor(id, activeInfo, addr) {
+      this.id = id;
+      this.addr = addr;
+      this.cache = [];
+      this.type = activeInfo.type;
+      this.size = activeInfo.size;
+      this.setValue = getPureArraySetter(activeInfo.type);
+    }
+  };
+  var StructuredUniform = class {
+    constructor(id) {
+      this.id = id;
+      this.seq = [];
+      this.map = {};
+    }
+    setValue(gl, value, textures) {
+      const seq = this.seq;
+      for (let i = 0, n = seq.length; i !== n; ++i) {
+        const u = seq[i];
+        u.setValue(gl, value[u.id], textures);
+      }
+    }
+  };
+  var RePathPart = /(\w+)(\])?(\[|\.)?/g;
+  function addUniform(container, uniformObject) {
+    container.seq.push(uniformObject);
+    container.map[uniformObject.id] = uniformObject;
+  }
+  function parseUniform(activeInfo, addr, container) {
+    const path = activeInfo.name, pathLength = path.length;
+    RePathPart.lastIndex = 0;
+    while (true) {
+      const match = RePathPart.exec(path), matchEnd = RePathPart.lastIndex;
+      let id = match[1];
+      const idIsIndex = match[2] === "]", subscript = match[3];
+      if (idIsIndex) id = id | 0;
+      if (subscript === void 0 || subscript === "[" && matchEnd + 2 === pathLength) {
+        addUniform(container, subscript === void 0 ? new SingleUniform(id, activeInfo, addr) : new PureArrayUniform(id, activeInfo, addr));
+        break;
+      } else {
+        const map = container.map;
+        let next = map[id];
+        if (next === void 0) {
+          next = new StructuredUniform(id);
+          addUniform(container, next);
+        }
+        container = next;
+      }
+    }
+  }
+  var WebGLUniforms = class {
+    constructor(gl, program) {
+      this.seq = [];
+      this.map = {};
+      const n = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; ++i) {
+        const info = gl.getActiveUniform(program, i), addr = gl.getUniformLocation(program, info.name);
+        parseUniform(info, addr, this);
+      }
+      const shadowSamplers = [];
+      const otherUniforms = [];
+      for (const u of this.seq) {
+        if (u.type === gl.SAMPLER_2D_SHADOW || u.type === gl.SAMPLER_CUBE_SHADOW || u.type === gl.SAMPLER_2D_ARRAY_SHADOW) {
+          shadowSamplers.push(u);
+        } else {
+          otherUniforms.push(u);
+        }
+      }
+      if (shadowSamplers.length > 0) {
+        this.seq = shadowSamplers.concat(otherUniforms);
+      }
+    }
+    setValue(gl, name, value, textures) {
+      const u = this.map[name];
+      if (u !== void 0) u.setValue(gl, value, textures);
+    }
+    setOptional(gl, object, name) {
+      const v = object[name];
+      if (v !== void 0) this.setValue(gl, name, v);
+    }
+    static upload(gl, seq, values, textures) {
+      for (let i = 0, n = seq.length; i !== n; ++i) {
+        const u = seq[i], v = values[u.id];
+        if (v.needsUpdate !== false) {
+          u.setValue(gl, v.value, textures);
+        }
+      }
+    }
+    static seqWithValue(seq, values) {
+      const r = [];
+      for (let i = 0, n = seq.length; i !== n; ++i) {
+        const u = seq[i];
+        if (u.id in values) r.push(u);
+      }
+      return r;
+    }
+  };
+  function WebGLShader(gl, type, string) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, string);
+    gl.compileShader(shader);
+    return shader;
+  }
+  var COMPLETION_STATUS_KHR = 37297;
+  var programIdCount = 0;
+  function handleSource(string, errorLine) {
+    const lines = string.split("\n");
+    const lines2 = [];
+    const from = Math.max(errorLine - 6, 0);
+    const to = Math.min(errorLine + 6, lines.length);
+    for (let i = from; i < to; i++) {
+      const line = i + 1;
+      lines2.push(`${line === errorLine ? ">" : " "} ${line}: ${lines[i]}`);
+    }
+    return lines2.join("\n");
+  }
+  var _m0 = /* @__PURE__ */ new Matrix3();
+  function getEncodingComponents(colorSpace) {
+    ColorManagement._getMatrix(_m0, ColorManagement.workingColorSpace, colorSpace);
+    const encodingMatrix = `mat3( ${_m0.elements.map((v) => v.toFixed(4))} )`;
+    switch (ColorManagement.getTransfer(colorSpace)) {
+      case LinearTransfer:
+        return [encodingMatrix, "LinearTransferOETF"];
+      case SRGBTransfer:
+        return [encodingMatrix, "sRGBTransferOETF"];
+      default:
+        warn("WebGLProgram: Unsupported color space: ", colorSpace);
+        return [encodingMatrix, "LinearTransferOETF"];
+    }
+  }
+  function getShaderErrors(gl, shader, type) {
+    const status = gl.getShaderParameter(shader, gl.COMPILE_STATUS);
+    const shaderInfoLog = gl.getShaderInfoLog(shader) || "";
+    const errors = shaderInfoLog.trim();
+    if (status && errors === "") return "";
+    const errorMatches = /ERROR: 0:(\d+)/.exec(errors);
+    if (errorMatches) {
+      const errorLine = parseInt(errorMatches[1]);
+      return type.toUpperCase() + "\n\n" + errors + "\n\n" + handleSource(gl.getShaderSource(shader), errorLine);
+    } else {
+      return errors;
+    }
+  }
+  function getTexelEncodingFunction(functionName, colorSpace) {
+    const components = getEncodingComponents(colorSpace);
+    return [
+      `vec4 ${functionName}( vec4 value ) {`,
+      `	return ${components[1]}( vec4( ${components[0]} * value.rgb, value.a ) );`,
+      "}"
+    ].join("\n");
+  }
+  var toneMappingFunctions = {
+    [LinearToneMapping]: "Linear",
+    [ReinhardToneMapping]: "Reinhard",
+    [CineonToneMapping]: "Cineon",
+    [ACESFilmicToneMapping]: "ACESFilmic",
+    [AgXToneMapping]: "AgX",
+    [NeutralToneMapping]: "Neutral",
+    [CustomToneMapping]: "Custom"
+  };
+  function getToneMappingFunction(functionName, toneMapping) {
+    const toneMappingName = toneMappingFunctions[toneMapping];
+    if (toneMappingName === void 0) {
+      warn("WebGLProgram: Unsupported toneMapping:", toneMapping);
+      return "vec3 " + functionName + "( vec3 color ) { return LinearToneMapping( color ); }";
+    }
+    return "vec3 " + functionName + "( vec3 color ) { return " + toneMappingName + "ToneMapping( color ); }";
+  }
+  var _v02 = /* @__PURE__ */ new Vector3();
+  function getLuminanceFunction() {
+    ColorManagement.getLuminanceCoefficients(_v02);
+    const r = _v02.x.toFixed(4);
+    const g = _v02.y.toFixed(4);
+    const b = _v02.z.toFixed(4);
+    return [
+      "float luminance( const in vec3 rgb ) {",
+      `	const vec3 weights = vec3( ${r}, ${g}, ${b} );`,
+      "	return dot( weights, rgb );",
+      "}"
+    ].join("\n");
+  }
+  function generateVertexExtensions(parameters) {
+    const chunks = [
+      parameters.extensionClipCullDistance ? "#extension GL_ANGLE_clip_cull_distance : require" : "",
+      parameters.extensionMultiDraw ? "#extension GL_ANGLE_multi_draw : require" : ""
+    ];
+    return chunks.filter(filterEmptyLine).join("\n");
+  }
+  function generateDefines(defines) {
+    const chunks = [];
+    for (const name in defines) {
+      const value = defines[name];
+      if (value === false) continue;
+      chunks.push("#define " + name + " " + value);
+    }
+    return chunks.join("\n");
+  }
+  function fetchAttributeLocations(gl, program) {
+    const attributes = {};
+    const n = gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveAttrib(program, i);
+      const name = info.name;
+      let locationSize = 1;
+      if (info.type === gl.FLOAT_MAT2) locationSize = 2;
+      if (info.type === gl.FLOAT_MAT3) locationSize = 3;
+      if (info.type === gl.FLOAT_MAT4) locationSize = 4;
+      attributes[name] = {
+        type: info.type,
+        location: gl.getAttribLocation(program, name),
+        locationSize
+      };
+    }
+    return attributes;
+  }
+  function filterEmptyLine(string) {
+    return string !== "";
+  }
+  function replaceLightNums(string, parameters) {
+    const numSpotLightCoords = parameters.numSpotLightShadows + parameters.numSpotLightMaps - parameters.numSpotLightShadowsWithMaps;
+    return string.replace(/NUM_SUN_LIGHTS/g, parameters.numSunLights).replace(/NUM_DIR_LIGHTS/g, parameters.numDirLights).replace(/NUM_SPOT_LIGHTS/g, parameters.numSpotLights).replace(/NUM_SPOT_LIGHT_MAPS/g, parameters.numSpotLightMaps).replace(/NUM_SPOT_LIGHT_COORDS/g, numSpotLightCoords).replace(/NUM_RECT_AREA_LIGHTS/g, parameters.numRectAreaLights).replace(/NUM_POINT_LIGHTS/g, parameters.numPointLights).replace(/NUM_HEMI_LIGHTS/g, parameters.numHemiLights).replace(/NUM_SUN_LIGHT_SHADOWS/g, parameters.numSunLightShadows).replace(/NUM_DIR_LIGHT_SHADOWS/g, parameters.numDirLightShadows).replace(/NUM_SPOT_LIGHT_SHADOWS_WITH_MAPS/g, parameters.numSpotLightShadowsWithMaps).replace(/NUM_SPOT_LIGHT_SHADOWS/g, parameters.numSpotLightShadows).replace(/NUM_POINT_LIGHT_SHADOWS/g, parameters.numPointLightShadows).replace(/NUM_LIGHT_PROBE_GRIDS/g, parameters.numLightProbeGrids);
+  }
+  function replaceClippingPlaneNums(string, parameters) {
+    return string.replace(/NUM_CLIPPING_PLANES/g, parameters.numClippingPlanes).replace(/UNION_CLIPPING_PLANES/g, parameters.numClippingPlanes - parameters.numClipIntersection);
+  }
+  var includePattern = /^[ \t]*#include +<([\w\d./]+)>/gm;
+  function resolveIncludes(string) {
+    return string.replace(includePattern, includeReplacer);
+  }
+  function includeReplacer(match, include) {
+    const string = ShaderChunk[include];
+    if (string === void 0) {
+      throw new Error("THREE.WebGLProgram: Can not resolve #include <" + include + ">");
+    }
+    return resolveIncludes(string);
+  }
+  var unrollLoopPattern = /#pragma unroll_loop_start\s+for\s*\(\s*int\s+i\s*=\s*(\d+)\s*;\s*i\s*<\s*(\d+)\s*;\s*i\s*\+\+\s*\)\s*{([\s\S]+?)}\s+#pragma unroll_loop_end/g;
+  function unrollLoops(string) {
+    return string.replace(unrollLoopPattern, loopReplacer);
+  }
+  function loopReplacer(match, start, end, snippet) {
+    let string = "";
+    for (let i = parseInt(start); i < parseInt(end); i++) {
+      string += snippet.replace(/\[\s*i\s*\]/g, "[ " + i + " ]").replace(/UNROLLED_LOOP_INDEX/g, i);
+    }
+    return string;
+  }
+  function generatePrecision(parameters) {
+    let precisionstring = `precision ${parameters.precision} float;
+	precision ${parameters.precision} int;
+	precision ${parameters.precision} sampler2D;
+	precision ${parameters.precision} samplerCube;
+	precision ${parameters.precision} sampler3D;
+	precision ${parameters.precision} sampler2DArray;
+	precision ${parameters.precision} sampler2DShadow;
+	precision ${parameters.precision} samplerCubeShadow;
+	precision ${parameters.precision} sampler2DArrayShadow;
+	precision ${parameters.precision} isampler2D;
+	precision ${parameters.precision} isampler3D;
+	precision ${parameters.precision} isamplerCube;
+	precision ${parameters.precision} isampler2DArray;
+	precision ${parameters.precision} usampler2D;
+	precision ${parameters.precision} usampler3D;
+	precision ${parameters.precision} usamplerCube;
+	precision ${parameters.precision} usampler2DArray;
+	`;
+    if (parameters.precision === "highp") {
+      precisionstring += "\n#define HIGH_PRECISION";
+    } else if (parameters.precision === "mediump") {
+      precisionstring += "\n#define MEDIUM_PRECISION";
+    } else if (parameters.precision === "lowp") {
