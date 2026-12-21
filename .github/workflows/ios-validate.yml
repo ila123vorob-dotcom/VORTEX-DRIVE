@@ -1,0 +1,24 @@
+name: Validate VORTEX DRIVE iOS project
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "VORTEX_DRIVE_iOS/**"
+      - ".github/workflows/ios-validate.yml"
+
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iOS Simulator (no signing required)
+        run: |
+          xcodebuild \
+            -project VORTEX_DRIVE_iOS/VORTEX_DRIVE.xcodeproj \
+            -scheme VORTEX_DRIVE \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO \
+            build
