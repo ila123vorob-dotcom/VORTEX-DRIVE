@@ -1,5 +1,5 @@
 name: Build VORTEX DRIVE iOS
-# Rebuild after manual-transmission clutch, reverse-gear and RPM audio refinements
+# Rebuild after final clutch drag-release control refinement
 
 on:
   workflow_dispatch:
