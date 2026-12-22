@@ -89,6 +89,29 @@
         sizeDrive(displayModes[displayMode].width);
         dirty = true;
       };
+      const snowQualitySelect = get("snowQuality");
+      if (snowQualitySelect) {
+        const snowLabels = { off: "Выкл.", low: "Низкое", medium: "Среднее", high: "Высокое", ultra: "Максимум" };
+        let savedSnowQuality = "medium";
+        try {
+          const saved = localStorage.getItem("vortex.snow.quality");
+          if (Object.hasOwn(snowLabels, saved)) savedSnowQuality = saved;
+        } catch {
+        }
+        snowQualitySelect.value = savedSnowQuality;
+        get("snowQualityValue").textContent = snowLabels[savedSnowQuality];
+        snowQualitySelect.onchange = () => {
+          const chosen = snowQualitySelect.value;
+          if (!Object.hasOwn(snowLabels, chosen)) return;
+          try {
+            localStorage.setItem("vortex.snow.quality", chosen);
+          } catch {
+            snowQualitySelect.value = savedSnowQuality;
+            return;
+          }
+          window.location.reload();
+        };
+      }
       click("repeat", () => restart());
       click("again", sprintMode ? restartGrid : () => restart());
       click("resume", pause);
