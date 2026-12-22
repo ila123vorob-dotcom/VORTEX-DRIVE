@@ -1,4 +1,5 @@
 name: Build VORTEX DRIVE iOS
+# Rebuild after manual-transmission clutch and reverse-gear refinements
 
 on:
   workflow_dispatch:
