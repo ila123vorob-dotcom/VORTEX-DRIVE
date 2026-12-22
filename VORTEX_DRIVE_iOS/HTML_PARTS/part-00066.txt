@@ -1,0 +1,103 @@
+<script>
+(() => {
+"use strict";
+function install(){
+ const intro=document.getElementById("intro"), chooser=document.getElementById("chooseMode");
+ if(!intro||!chooser||document.getElementById("vortexManualEntry"))return false;
+ const entry=document.createElement("button");
+ entry.id="vortexManualEntry";entry.type="button";entry.textContent="Механика";
+ Object.assign(entry.style,{position:"relative",zIndex:"5",minHeight:"46px",padding:"11px 22px",margin:"10px 8px 0",border:"1px solid #ffb57499",borderRadius:"12px",background:"#ffb57422",color:"#fff4e9",font:"600 15px -apple-system,BlinkMacSystemFont,sans-serif",cursor:"pointer",touchAction:"manipulation"});
+ chooser.append(entry);
+ const css=[
+ "#vortexManual{position:fixed;inset:0;z-index:10000;display:none;overflow:hidden;color:#f4f3ef;background:radial-gradient(ellipse at 50% 34%,#34414a,#141b22 48%,#070a0e);font:14px -apple-system,BlinkMacSystemFont,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}",
+ "#vortexManual *{box-sizing:border-box}#vortexManual.open{display:flex;flex-direction:column}",
+ "#vortexManual .top{display:flex;justify-content:space-between;align-items:center;padding:max(10px,env(safe-area-inset-top)) 14px 8px}",
+ "#vortexManual button{color:inherit;touch-action:manipulation}",
+ "#vortexManual .back{padding:10px 13px;border:1px solid #ffffff35;border-radius:10px;background:#ffffff12;font-weight:600}",
+ "#vortexManual .brand{font-size:11px;letter-spacing:.16em;color:#ffbf89;font-weight:700}",
+ "#vortexManual .scene{position:relative;flex:1;min-height:90px;overflow:hidden;background:linear-gradient(#344650 0%,#9ba4a3 53%,#464d4c 54%,#171d20 100%)}",
+ "#vortexManual .road{position:absolute;left:50%;top:52%;width:36%;height:90%;transform:translateX(-50%) perspective(180px) rotateX(35deg);background:linear-gradient(90deg,#25292c,#4b4d4c 50%,#25292c);clip-path:polygon(43% 0,57% 0,100% 100%,0 100%)}",
+ "#vortexManual .lane{position:absolute;left:50%;top:56%;height:42%;width:3px;transform:translateX(-50%);background:repeating-linear-gradient(to bottom,#eee 0 16px,transparent 16px 34px)}",
+ "#vortexManual .car{position:absolute;bottom:3%;left:50%;width:min(42vw,165px);height:29%;transform:translateX(-50%);border-radius:40% 40% 15% 15%;background:linear-gradient(90deg,#151a20,#68747c 22%,#303a42 50%,#68747c 78%,#151a20);border:2px solid #9ca6aa;box-shadow:0 12px 32px #000b}",
+ "#vortexManual .car:before{content:'';position:absolute;left:17%;right:17%;top:9%;height:38%;border-radius:35%;background:linear-gradient(145deg,#9eafb5,#263c49 52%,#101920);border:2px solid #111820}",
+ "#vortexManual .dash{width:min(94%,520px);margin:0 auto 7px;padding:11px 14px;border:1px solid #ffffff25;border-radius:17px;background:linear-gradient(145deg,#222b32f2,#090d12f7);box-shadow:0 12px 35px #0009}",
+ "#vortexManual .read{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;gap:5px}",
+ "#vortexManual .num{font:700 clamp(26px,7vw,40px) ui-monospace,monospace;letter-spacing:-.06em}#vortexManual .unit{font-size:9px;letter-spacing:.13em;color:#aeb9bf;margin-top:3px}",
+ "#vortexManual .gear{font:700 34px ui-monospace,monospace;color:#ffb574}",
+ "#vortexManual .bar{height:7px;background:#ffffff17;border-radius:9px;margin:11px 0 5px;overflow:hidden}#vortexManual .fill{height:100%;width:0;background:linear-gradient(90deg,#76c99b 0 65%,#ffc16f 65% 85%,#ff6d5f 85%)}",
+ "#vortexManual .labels{display:flex;justify-content:space-between;color:#aab3b8;font:10px ui-monospace,monospace}",
+ "#vortexManual .hint{min-height:17px;text-align:center;color:#ffca9d;font-size:11px;margin-top:7px}",
+ "#vortexManual .controls{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:8px;padding:7px 12px max(12px,env(safe-area-inset-bottom))}",
+ "#vortexManual .pedals{display:flex;gap:6px;align-items:stretch}",
+ "#vortexManual .pedal{flex:1;min-height:76px;border:1px solid #ffffff30;border-radius:11px;background:linear-gradient(#ffffff17,#ffffff08);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;font:600 10px -apple-system,sans-serif}",
+ "#vortexManual .pedal strong{font:700 20px ui-monospace,monospace;color:#ffbf89}#vortexManual .pedal.active{background:#ffb57435;border-color:#ffb574}",
+ "#vortexManual .shifter{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;align-content:center}",
+ "#vortexManual .gb{height:34px;border:1px solid #ffffff2b;border-radius:7px;background:#ffffff0b;font:700 13px ui-monospace,monospace}",
+ "#vortexManual .gb.selected{background:#ffb574;color:#17120e;border-color:#ffb574}",
+ "#vortexManual .glabel{grid-column:1/-1;text-align:center;color:#aeb9bf;font-size:9px;letter-spacing:.1em}",
+ "#vortexManual .actions{display:flex;flex-direction:column;gap:6px}#vortexManual .action{flex:1;border:1px solid #ffffff2b;border-radius:9px;background:#ffffff0d;font:600 10px -apple-system,sans-serif}",
+ "@media(max-height:570px){#vortexManual .top{padding-top:4px;padding-bottom:3px}#vortexManual .pedal{min-height:54px}#vortexManual .dash{padding:7px 10px;margin-bottom:2px}#vortexManual .controls{padding-top:3px}}",
+ "@media(min-width:700px){#vortexManual .controls{max-width:760px;width:100%;margin:auto}}"
+ ].join("");
+ const style=document.createElement("style");style.textContent=css;document.head.append(style);
+ const panel=document.createElement("section");panel.id="vortexManual";
+ panel.innerHTML=[
+ '<header class="top"><button class="back" id="vmBack">← В меню</button><div class="brand">VORTEX / МЕХАНИКА</div><span style="width:75px"></span></header>',
+ '<div class="scene"><div class="road"></div><div class="lane" id="vmLane"></div><div class="car"></div></div>',
+ '<div class="dash"><div class="read"><div><div class="num" id="vmSpeed">0</div><div class="unit">КМ/Ч</div></div><div><div class="gear" id="vmGear">N</div><div class="unit">ПЕРЕДАЧА</div></div><div><div class="num" id="vmRpm">850</div><div class="unit">ОБ/МИН</div></div></div>',
+ '<div class="bar"><div class="fill" id="vmFill"></div></div><div class="labels"><span>0</span><span>3 000</span><span>6 000</span><span>8 000</span></div><div class="hint" id="vmHint">Выжми сцепление и включи первую передачу</div></div>',
+ '<div class="controls"><div class="pedals"><button class="pedal" data-pedal="clutch"><strong>◉</strong>СЦЕПЛЕНИЕ</button><button class="pedal" data-pedal="brake"><strong>▰</strong>ТОРМОЗ</button></div>',
+ '<div class="shifter"><div class="glabel">СХЕМА ПЕРЕДАЧ</div><button class="gb" data-gear="1">1</button><button class="gb" data-gear="3">3</button><button class="gb" data-gear="5">5</button><button class="gb" data-gear="2">2</button><button class="gb" data-gear="4">4</button><button class="gb" data-gear="6">6</button><button class="gb" data-gear="R">R</button><button class="gb selected" data-gear="N">N</button><span></span></div>',
+ '<div class="actions"><button class="pedal" data-pedal="throttle"><strong>▲</strong>ГАЗ</button><button class="action" id="vmIgnition">ЗАЖИГАНИЕ: ВКЛ</button><button class="action" id="vmReset">СБРОС</button></div></div>'
+ ].join("");
+ document.body.append(panel);
+ const $=id=>panel.querySelector("#"+id);
+ const s={gear:"N",speed:0,rpm:850,clutch:0,throttle:0,brake:0,running:true,last:0};
+ const say=t=>{$("vmHint").textContent=t};
+ const gearUI=()=>{$("vmGear").textContent=s.gear;panel.querySelectorAll("[data-gear]").forEach(b=>b.classList.toggle("selected",b.dataset.gear===s.gear))};
+ panel.querySelectorAll("[data-gear]").forEach(b=>b.addEventListener("click",()=>{
+  if(!s.running)return;
+  if(s.speed>4&&b.dataset.gear==="R"){say("Сначала полностью остановись");return}
+  if(s.clutch<.65&&s.gear!=="N"){say("Выжми сцепление перед переключением");return}
+  s.gear=b.dataset.gear;gearUI();say(s.gear==="N"?"Нейтраль включена":s.gear==="R"?"Задняя передача включена":"Передача "+s.gear+" включена — плавно отпускай сцепление");
+ }));
+ panel.querySelectorAll("[data-pedal]").forEach(b=>{
+  const key=b.dataset.pedal;
+  const down=e=>{e.preventDefault();if(!s.running&&key!=="brake")return;s[key]=1;b.classList.add("active");try{b.setPointerCapture(e.pointerId)}catch{}};
+  const up=e=>{if(e)e.preventDefault();s[key]=0;b.classList.remove("active")};
+  b.addEventListener("pointerdown",down);["pointerup","pointercancel","lostpointercapture"].forEach(t=>b.addEventListener(t,up));
+ });
+ $("vmIgnition").addEventListener("click",()=>{
+  s.running=!s.running;s.rpm=s.running?850:0;
+  $("vmIgnition").textContent=s.running?"ЗАЖИГАНИЕ: ВКЛ":"ЗАВЕСТИ ДВИГАТЕЛЬ";
+  say(s.running?"Двигатель запущен":"Двигатель выключен");
+ });
+ $("vmReset").addEventListener("click",()=>{
+  Object.assign(s,{gear:"N",speed:0,rpm:850,clutch:0,throttle:0,brake:0,running:true});
+  $("vmIgnition").textContent="ЗАЖИГАНИЕ: ВКЛ";gearUI();say("Попробуй снова тронуться на сцеплении");
+ });
+ $("vmBack").addEventListener("click",()=>{panel.classList.remove("open");intro.hidden=false;document.body.style.overflow=""});
+ entry.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();intro.hidden=true;panel.classList.add("open");document.body.style.overflow="hidden";s.last=performance.now()},true);
+ const tick=now=>{
+  if(panel.classList.contains("open")){
+   const dt=Math.min(.05,Math.max(0,(now-(s.last||now))/1000));s.last=now;
+   if(s.running){
+    const ratio=s.gear==="R"?-2.8:Number(s.gear)?4.2/Number(s.gear):0;
+    const load=(1-s.clutch)*(s.gear==="N"?0:1);
+    const target=850+s.throttle*5700-load*Math.max(0,1800-s.speed*55);
+    s.rpm+=(Math.max(650,Math.min(7600,target))-s.rpm)*Math.min(1,dt*5.5);
+    if(s.gear!=="N"&&s.clutch<.12&&s.speed<2&&s.throttle<.18){s.rpm-=dt*2700;if(s.rpm<520){s.rpm=0;s.running=false;s.speed=0;$("vmIgnition").textContent="ЗАВЕСТИ ДВИГАТЕЛЬ";say("Двигатель заглох. Выжми сцепление и заведи снова")}}
+    if(s.running){const drive=ratio*s.throttle*(1-s.clutch)*1.1,drag=.12+s.speed*.018+s.brake*5;s.speed=Math.max(0,Math.min(180,s.speed+(drive-drag)*dt*5));if(s.gear==="N")s.speed=Math.max(0,s.speed-drag*dt*3)}
+   }
+   $("vmSpeed").textContent=Math.round(Math.abs(s.speed));$("vmRpm").textContent=Math.round(s.rpm);$("vmFill").style.width=(s.rpm/8000*100)+"%";
+   $("vmLane").style.transform="translateX(-50%) translateY("+((now*Math.max(0,s.speed)*.018)%38)+"px)";
+   if(s.running&&s.gear!=="N"&&s.clutch>.1&&s.speed<4)say("Находи точку схватывания и добавляй газ");
+  }
+  requestAnimationFrame(tick);
+ };
+ requestAnimationFrame(tick);
+ return true;
+}
+if(!install()){const ob=new MutationObserver(()=>{if(install())ob.disconnect()});ob.observe(document.documentElement,{childList:true,subtree:true})}
+})();
+</script>
