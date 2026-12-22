@@ -791,7 +791,7 @@
       }
     };
     const phonePixels = (percent) => Math.round(percent * 1.2) * 16;
-    let desktopPercent = handheld ? Math.round(displayModes[displayMode].width / 19.2) : 80;
+    let desktopPercent = handheld ? Math.min(55, Math.round(displayModes[displayMode].width / 19.2)) : 80;
     {
       const saved = Number(readPref("percent", desktopPercent));
       if (saved >= 50 && saved <= 100) desktopPercent = Math.round(saved);
