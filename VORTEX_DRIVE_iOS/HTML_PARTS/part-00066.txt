@@ -144,3 +144,50 @@ function install(){
 if(!install()){const ob=new MutationObserver(()=>{if(install())ob.disconnect()});ob.observe(document.documentElement,{childList:true,subtree:true})}
 })();
 </script>
+
+
+<script>
+(() => {
+ "use strict";
+ const boot=()=>{
+  const panel=document.getElementById("vortexManual");
+  if(!panel||panel.dataset.lessonReady)return false;
+  panel.dataset.lessonReady="1";
+  const actions=panel.querySelector(".actions");
+  if(!actions)return false;
+  const lesson=document.createElement("button");
+  lesson.className="action";lesson.id="vmLesson";lesson.textContent="УРОК: СТАРТ";
+  actions.insertBefore(lesson,actions.firstChild);
+  const css=document.createElement("style");
+  css.textContent="#vmLessonCard{position:absolute;z-index:20;left:12px;right:12px;top:58px;max-width:520px;margin:auto;padding:13px 15px;border:1px solid #ffbf8970;border-radius:14px;background:#111920f2;box-shadow:0 12px 35px #0009;display:none}#vmLessonCard.open{display:block}#vmLessonCard strong{display:block;color:#ffc18e;font-size:12px;letter-spacing:.08em;margin-bottom:6px}#vmLessonCard p{margin:0;color:#e7e8e5;font-size:13px;line-height:1.4}#vmLessonCard .progress{height:4px;background:#ffffff20;border-radius:8px;margin-top:10px;overflow:hidden}#vmLessonCard .progress i{display:block;height:100%;width:0;background:#ffb574;transition:width .2s}#vmLessonCard .close{float:right;border:0;background:transparent;color:#fff;font-size:18px;padding:0 3px}";
+  panel.append(css);
+  const card=document.createElement("div");card.id="vmLessonCard";
+  card.innerHTML='<button class="close" aria-label="Закрыть">×</button><strong id="vmLessonTitle">УРОК 1 ИЗ 3</strong><p id="vmLessonText">Нажми «Начать урок», чтобы освоить старт на механике.</p><div class="progress"><i id="vmLessonProgress"></i></div>';
+  panel.append(card);
+  const title=card.querySelector("#vmLessonTitle"),body=card.querySelector("#vmLessonText"),bar=card.querySelector("i");
+  let active=false,step=0;
+  const steps=[
+   {title:"ШАГ 1 ИЗ 3 · ПЕРВАЯ ПЕРЕДАЧА",text:"Нажми и удерживай сцепление, затем выбери передачу 1. Не отпускай сцепление резко.",test:()=>panel.querySelector("#vmGear")?.textContent==="1"},
+   {title:"ШАГ 2 ИЗ 3 · ТОЧКА СХВАТЫВАНИЯ",text:"Плавно отпускай сцепление движением пальца вверх. Добавь немного газа. Не бросай педаль.",test:()=>Number(panel.querySelector("#vmSpeed")?.textContent||0)>0},
+   {title:"ШАГ 3 ИЗ 3 · УВЕРЕННЫЙ СТАРТ",text:"Продолжай разгоняться плавно. Следи за тахометром и не держи двигатель на слишком высоких оборотах.",test:()=>Number(panel.querySelector("#vmSpeed")?.textContent||0)>=10}
+  ];
+  const render=()=>{
+   if(step>=steps.length){title.textContent="УРОК ЗАВЕРШЁН";body.textContent="Отлично! Ты выполнил базовый старт на механике. Нажми кнопку урока, чтобы пройти заново.";bar.style.width="100%";return}
+   title.textContent=steps[step].title;body.textContent=steps[step].text;bar.style.width=(step/steps.length*100)+"%";
+  };
+  const close=()=>{active=false;card.classList.remove("open");lesson.textContent="УРОК: СТАРТ"};
+  lesson.addEventListener("click",()=>{
+   if(active){close();return}
+   active=true;step=0;render();card.classList.add("open");lesson.textContent="СКРЫТЬ УРОК";
+  });
+  card.querySelector(".close").addEventListener("click",close);
+  const check=()=>{
+   if(active&&step<steps.length&&steps[step].test()){step++;render()}
+   requestAnimationFrame(check);
+  };
+  requestAnimationFrame(check);
+  return true;
+ };
+ if(!boot()){const observer=new MutationObserver(()=>{if(boot())observer.disconnect()});observer.observe(document.documentElement,{childList:true,subtree:true})}
+})();
+</script>
