@@ -818,9 +818,9 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
       const levels = { off: 0, low: 0.25, medium: 0.5, high: 0.75, ultra: 1 };
       try {
         const saved = localStorage.getItem("vortex.snow.quality");
-        return Object.hasOwn(levels, saved) ? levels[saved] : levels.medium;
+        return Object.hasOwn(levels, saved) ? levels[saved] : levels.low;
       } catch {
-        return levels.medium;
+        return levels.low;
       }
     })();
     function winterParticles() {
