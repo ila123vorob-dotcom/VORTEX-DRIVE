@@ -58,7 +58,7 @@ function install(){
  panel.querySelectorAll("[data-gear]").forEach(b=>b.addEventListener("click",()=>{
   if(!s.running)return;
   if(s.speed>4&&b.dataset.gear==="R"){say("Сначала полностью остановись");return}
-  if(s.clutch<.65&&s.gear!=="N"){say("Выжми сцепление перед переключением");return}
+  if(b.dataset.gear!=="N"&&s.clutch<.65){say("Выжми сцепление перед включением передачи");return}
   s.gear=b.dataset.gear;gearUI();say(s.gear==="N"?"Нейтраль включена":s.gear==="R"?"Задняя передача включена":"Передача "+s.gear+" включена — плавно отпускай сцепление");
  }));
  panel.querySelectorAll("[data-pedal]").forEach(b=>{
