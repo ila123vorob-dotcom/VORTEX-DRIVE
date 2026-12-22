@@ -812,6 +812,17 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
  }
 }
 `;
+    // Particle density is selected before the GPU buffers are allocated.
+    // The setting is shared by the bundled iOS/Android HTML build.
+    const snowParticleQuality = (() => {
+      const levels = { off: 0, low: 0.25, medium: 0.5, high: 0.75, ultra: 1 };
+      try {
+        const saved = localStorage.getItem("vortex.snow.quality");
+        return Object.hasOwn(levels, saved) ? levels[saved] : levels.medium;
+      } catch {
+        return levels.medium;
+      }
+    })();
     function winterParticles() {
       const noise = new Uint8Array(256 * 256);
       for (let i = 0; i < noise.length; i++) noise[i] = rnd() * 256;
@@ -828,10 +839,12 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
         centreline: { value: snowProfileMap(T, roadX) }
       };
       const g = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1));
-      const N = 5390, slots = 2150;
+      const N = Math.round(5390 * snowParticleQuality);
+      const slots = Math.round(2150 * snowParticleQuality);
+      const snowSlots = Math.round(2660 * snowParticleQuality);
       g.instanceCount = N;
       const j = new Float32Array(N * 4), births = new Float32Array(N * 4), launches = new Float32Array(N * 4);
-      for (let i = 0; i < 4810; i++) {
+      for (let i = 0; i < slots + snowSlots; i++) {
         j[i * 4] = rnd();
         j[i * 4 + 1] = rnd();
         j[i * 4 + 2] = rnd();
@@ -839,7 +852,7 @@ ${phoneLayout ? `   vec3 through=outside+cameraScatter(uv,drops.xy+slope*.58,str
       }
       let sequence = 879153;
       const nextFlake = () => (sequence = Math.imul(sequence, 1664525) + 1013904223 >>> 0) / 4294967296;
-      for (let i = 4810; i < N; i++) {
+      for (let i = slots + snowSlots; i < N; i++) {
         j[i * 4] = nextFlake();
         j[i * 4 + 1] = nextFlake();
         j[i * 4 + 2] = nextFlake();
