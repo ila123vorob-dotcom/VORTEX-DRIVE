@@ -52,6 +52,33 @@ function install(){
  ].join("");
  document.body.append(panel);
  const $=id=>panel.querySelector("#"+id);
+ let audioContext=null,engineOsc=null,engineHarmonic=null,engineFilter=null,engineGain=null;
+ const startEngineAudio=()=>{
+  if(audioContext)return;
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  try{
+   audioContext=new AudioCtx();
+   engineOsc=audioContext.createOscillator();engineHarmonic=audioContext.createOscillator();
+   engineFilter=audioContext.createBiquadFilter();engineGain=audioContext.createGain();
+   const harmonicGain=audioContext.createGain();
+   engineOsc.type="sawtooth";engineHarmonic.type="triangle";
+   engineFilter.type="lowpass";engineFilter.frequency.value=850;engineFilter.Q.value=.7;
+   engineGain.gain.value=.0001;harmonicGain.gain.value=.18;
+   engineOsc.connect(engineFilter);engineHarmonic.connect(harmonicGain);harmonicGain.connect(engineFilter);
+   engineFilter.connect(engineGain);engineGain.connect(audioContext.destination);
+   engineOsc.start();engineHarmonic.start();
+  }catch{audioContext=null}
+ };
+ const syncEngineAudio=()=>{
+  if(!audioContext||!engineOsc)return;
+  const now=audioContext.currentTime;
+  const base=Math.max(22,s.rpm/30);
+  engineOsc.frequency.setTargetAtTime(base,now,.055);
+  engineHarmonic.frequency.setTargetAtTime(base*2.01,now,.055);
+  engineFilter.frequency.setTargetAtTime(500+s.rpm*.24,now,.08);
+  engineGain.gain.setTargetAtTime(s.running?.025+s.throttle*.045:.0001,now,.08);
+ };
  const s={gear:"N",speed:0,rpm:850,clutch:0,throttle:0,brake:0,running:true,last:0};
  const say=t=>{$("vmHint").textContent=t};
  const gearUI=()=>{$("vmGear").textContent=s.gear;panel.querySelectorAll("[data-gear]").forEach(b=>b.classList.toggle("selected",b.dataset.gear===s.gear))};
@@ -86,7 +113,7 @@ function install(){
   $("vmIgnition").textContent="ЗАЖИГАНИЕ: ВКЛ";gearUI();say("Попробуй снова тронуться на сцеплении");
  });
  $("vmBack").addEventListener("click",()=>{panel.classList.remove("open");intro.hidden=false;document.body.style.overflow=""});
- entry.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();intro.hidden=true;panel.classList.add("open");document.body.style.overflow="hidden";s.last=performance.now()},true);
+ entry.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();startEngineAudio();audioContext?.resume?.();intro.hidden=true;panel.classList.add("open");document.body.style.overflow="hidden";s.last=performance.now()},true);
  const tick=now=>{
   if(panel.classList.contains("open")){
    const dt=Math.min(.05,Math.max(0,(now-(s.last||now))/1000));s.last=now;
@@ -105,6 +132,7 @@ function install(){
    }
    $("vmSpeed").textContent=Math.round(Math.abs(s.speed));$("vmRpm").textContent=Math.round(s.rpm);$("vmFill").style.width=(s.rpm/8000*100)+"%";
    $("vmLane").style.transform="translateX(-50%) translateY("+((now*Math.max(0,s.speed)*.018)%38)+"px)";
+   syncEngineAudio();
    if(s.running&&s.gear!=="N"&&s.clutch>.1&&s.speed<4)say("Находи точку схватывания и добавляй газ");
   }
   requestAnimationFrame(tick);
