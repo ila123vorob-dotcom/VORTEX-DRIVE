@@ -2,6 +2,9 @@ name: Build VORTEX DRIVE iOS
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - perf/120fps-mobile-optimization
 
 jobs:
   build:
