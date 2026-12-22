@@ -2,43 +2,75 @@ package com.vortexdrive.game
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : Activity() {
     private lateinit var gameView: WebView
+    private lateinit var assetLoader: WebViewAssetLoader
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enterImmersiveMode()
 
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
         gameView = WebView(this).apply {
             setBackgroundColor(0xFF020304.toInt())
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            settings.allowFileAccess = true
-            settings.allowContentAccess = false
-            settings.javaScriptCanOpenWindowsAutomatically = false
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                mediaPlaybackRequiresUserGesture = true
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                allowFileAccess = false
+                allowContentAccess = false
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                cacheMode = WebSettings.LOAD_DEFAULT
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                safeBrowsingEnabled = true
+                offscreenPreRaster = true
+            }
+
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): WebResourceResponse? {
+                    return assetLoader.shouldInterceptRequest(request.url)
+                        ?: super.shouldInterceptRequest(view, request)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
                     request: WebResourceRequest
                 ): Boolean {
-                    val url = request.url
-                    return url.scheme != "file" && url.scheme != "https" && url.scheme != "http"
+                    val uri = request.url
+                    return uri.scheme != "https" ||
+                        uri.host != "appassets.androidplatform.net"
                 }
             }
-            loadUrl("file:///android_asset/index.html")
+
+            loadUrl("https://appassets.androidplatform.net/assets/index.html")
         }
         setContentView(gameView)
     }
@@ -55,6 +87,27 @@ class MainActivity : Activity() {
             )
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersiveMode()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::gameView.isInitialized) {
+            gameView.onResume()
+            WebView.resumeTimers()
+        }
+    }
+
+    override fun onPause() {
+        if (::gameView.isInitialized) {
+            gameView.onPause()
+            WebView.pauseTimers()
+        }
+        super.onPause()
+    }
+
     @Deprecated("Deprecated in Android 13; retained for compatibility")
     override fun onBackPressed() {
         if (::gameView.isInitialized && gameView.canGoBack()) {
@@ -67,6 +120,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (::gameView.isInitialized) {
             gameView.stopLoading()
+            gameView.loadUrl("about:blank")
+            gameView.removeAllViews()
             gameView.destroy()
         }
         super.onDestroy()
