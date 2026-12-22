@@ -1,3 +1,4 @@
+        if (!slots) return;
         if (st.sprayL <= 3e-3 && st.sprayR <= 3e-3) return;
         const c = cos(st.body), s = sin(st.body);
         for (let k = 0; k < 2; k++) {
