@@ -1,5 +1,5 @@
 name: Build VORTEX DRIVE iOS
-# Rebuild after final clutch drag-release control refinement
+# Final build includes the clutch drag-release interaction from the latest game bundle
 
 on:
   workflow_dispatch:
