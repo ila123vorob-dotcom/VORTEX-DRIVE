@@ -1,0 +1,59 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "VORTEX_DRIVE_Android/**"
+      - "VORTEX_DRIVE_iOS/HTML_PARTS/**"
+      - ".github/workflows/android-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build VORTEX DRIVE APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Assemble game HTML
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p VORTEX_DRIVE_Android/app/src/main/assets
+          shopt -s nullglob
+          parts=(VORTEX_DRIVE_iOS/HTML_PARTS/part-*.txt)
+          if [ "${#parts[@]}" -eq 0 ]; then
+            echo "No game HTML parts found." >&2
+            exit 1
+          fi
+          cat "${parts[@]}" > VORTEX_DRIVE_Android/app/src/main/assets/index.html
+          grep -Eiq '<!DOCTYPE html|<html' VORTEX_DRIVE_Android/app/src/main/assets/index.html
+          echo "Assembled ${#parts[@]} source segments."
+          wc -c VORTEX_DRIVE_Android/app/src/main/assets/index.html
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        working-directory: VORTEX_DRIVE_Android
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VORTEX-DRIVE-APK
+          path: VORTEX_DRIVE_Android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
