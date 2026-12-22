@@ -46,7 +46,9 @@ class MainActivity : Activity() {
                 setSupportMultipleWindows(false)
                 cacheMode = WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                safeBrowsingEnabled = true
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    safeBrowsingEnabled = true
+                }
                 offscreenPreRaster = true
             }
 
