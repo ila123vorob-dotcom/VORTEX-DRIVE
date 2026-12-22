@@ -98,14 +98,12 @@ class MainActivity : Activity() {
         super.onResume()
         if (::gameView.isInitialized) {
             gameView.onResume()
-            WebView.resumeTimers()
         }
     }
 
     override fun onPause() {
         if (::gameView.isInitialized) {
             gameView.onPause()
-            WebView.pauseTimers()
         }
         super.onPause()
     }
