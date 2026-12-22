@@ -63,9 +63,18 @@ function install(){
  }));
  panel.querySelectorAll("[data-pedal]").forEach(b=>{
   const key=b.dataset.pedal;
-  const down=e=>{e.preventDefault();if(!s.running&&key!=="brake")return;s[key]=1;b.classList.add("active");try{b.setPointerCapture(e.pointerId)}catch{}};
-  const up=e=>{if(e)e.preventDefault();s[key]=0;b.classList.remove("active")};
-  b.addEventListener("pointerdown",down);["pointerup","pointercancel","lostpointercapture"].forEach(t=>b.addEventListener(t,up));
+  if(key==="clutch"){
+   const set=e=>{const r=b.getBoundingClientRect();s.clutch=Math.max(0,Math.min(1,(r.bottom-e.clientY)/r.height));b.classList.toggle("active",s.clutch>.03);b.querySelector("strong").textContent=Math.round(s.clutch*100)+"%"};
+   const down=e=>{e.preventDefault();set(e);try{b.setPointerCapture(e.pointerId)}catch{}};
+   const move=e=>{if(b.hasPointerCapture?.(e.pointerId))set(e)};
+   const up=e=>{if(e)e.preventDefault();s.clutch=0;b.classList.remove("active");b.querySelector("strong").textContent="◉"};
+   b.addEventListener("pointerdown",down);b.addEventListener("pointermove",move);
+   ["pointerup","pointercancel","lostpointercapture"].forEach(t=>b.addEventListener(t,up));
+  }else{
+   const down=e=>{e.preventDefault();if(!s.running&&key!=="brake")return;s[key]=1;b.classList.add("active");try{b.setPointerCapture(e.pointerId)}catch{}};
+   const up=e=>{if(e)e.preventDefault();s[key]=0;b.classList.remove("active")};
+   b.addEventListener("pointerdown",down);["pointerup","pointercancel","lostpointercapture"].forEach(t=>b.addEventListener(t,up));
+  }
  });
  $("vmIgnition").addEventListener("click",()=>{
   s.running=!s.running;s.rpm=s.running?850:0;
@@ -84,10 +93,15 @@ function install(){
    if(s.running){
     const ratio=s.gear==="R"?-2.8:Number(s.gear)?4.2/Number(s.gear):0;
     const load=(1-s.clutch)*(s.gear==="N"?0:1);
-    const target=850+s.throttle*5700-load*Math.max(0,1800-s.speed*55);
+    const target=850+s.throttle*5700-load*Math.max(0,1800-Math.abs(s.speed)*55);
     s.rpm+=(Math.max(650,Math.min(7600,target))-s.rpm)*Math.min(1,dt*5.5);
-    if(s.gear!=="N"&&s.clutch<.12&&s.speed<2&&s.throttle<.18){s.rpm-=dt*2700;if(s.rpm<520){s.rpm=0;s.running=false;s.speed=0;$("vmIgnition").textContent="ЗАВЕСТИ ДВИГАТЕЛЬ";say("Двигатель заглох. Выжми сцепление и заведи снова")}}
-    if(s.running){const drive=ratio*s.throttle*(1-s.clutch)*1.1,drag=.12+s.speed*.018+s.brake*5;s.speed=Math.max(0,Math.min(180,s.speed+(drive-drag)*dt*5));if(s.gear==="N")s.speed=Math.max(0,s.speed-drag*dt*3)}
+    if(s.gear!=="N"&&s.clutch<.12&&Math.abs(s.speed)<2&&s.throttle<.18){s.rpm-=dt*2700;if(s.rpm<520){s.rpm=0;s.running=false;s.speed=0;$("vmIgnition").textContent="ЗАВЕСТИ ДВИГАТЕЛЬ";say("Двигатель заглох. Выжми сцепление и заведи снова")}}
+    if(s.running){
+     const drive=ratio*s.throttle*(1-s.clutch)*1.1,drag=.12+Math.abs(s.speed)*.018;
+     const rolling=Math.sign(s.speed)*drag,braking=Math.sign(s.speed)*s.brake*5;
+     s.speed=Math.max(-22,Math.min(180,s.speed+(drive-rolling-braking)*dt*5));
+     if(s.gear==="N")s.speed-=Math.sign(s.speed)*Math.min(Math.abs(s.speed),drag*dt*3);
+    }
    }
    $("vmSpeed").textContent=Math.round(Math.abs(s.speed));$("vmRpm").textContent=Math.round(s.rpm);$("vmFill").style.width=(s.rpm/8000*100)+"%";
    $("vmLane").style.transform="translateX(-50%) translateY("+((now*Math.max(0,s.speed)*.018)%38)+"px)";
