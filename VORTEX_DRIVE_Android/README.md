@@ -16,3 +16,6 @@ No signing secrets are needed for the debug APK. For public Play Store distribut
 - Minimum Android: 6.0 (API 23)
 - Orientation: landscape
 - JavaScript and DOM storage enabled for the game's controls and saved progress.
+
+
+The APK is built automatically whenever Android project files change.
